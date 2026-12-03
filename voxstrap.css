@@ -27,3 +27,17 @@ body.vx-edit #vx-back,body.vx-edit #vx-panel{display:block}
 #vx-panel h4{margin:12px 0 6px;font-size:12px;opacity:.7;font-weight:600}
 #vx-toast{position:fixed;z-index:2147483000;bottom:18px;left:50%;transform:translateX(-50%);padding:8px 16px;font-size:13px;display:none;
  background:rgba(0,0,0,.45);border-radius:8px}
+
+/* v3 additions */
+#vx-panel .prof{gap:6px}
+#vx-panel .prof button{flex:1}
+#vx-panel details{margin-top:10px;font-size:12px;opacity:.85}
+#vx-panel details summary{cursor:pointer}
+#vx-panel details p{margin:6px 0 0}
+/* loading screen: dark glass look (the game's own red Mojang-style stage is left alone) */
+#loading_screen:not(.minecraft-stage){background:linear-gradient(160deg,#06121f,#0d2a3d 55%,#12405a)!important}
+#loading_screen:not(.minecraft-stage) #boot_image{display:none!important}
+#loading_screen #boot_status{color:#cfe8f5!important}
+#vx-brand{font:700 clamp(34px,8vw,64px) "Segoe UI",system-ui,sans-serif;color:#fff;text-shadow:0 0 30px rgba(127,227,255,.5)}
+#vx-brand small{display:block;margin-top:6px;font-size:14px;font-weight:400;color:#a6c3d6;text-shadow:none}
+#loading_screen.minecraft-stage #vx-brand{display:none}

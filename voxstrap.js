@@ -1,9 +1,10 @@
-/* Voxstrap HUD + mods menu. Edit this file to change features.
-   Default module positions and settings are in the DEF line below. */
+/* Voxstrap v3: HUD, mods menu, screen filters, zoom, packet stats.
+   Edit DEF below to change the default settings. */
 document.body.insertAdjacentHTML('beforeend', `
 <div class="vx">
 <div class="vx-mod" id="vx-m-fps" data-id="fps"><span id="vx-fps">0</span> FPS</div>
 <div class="vx-mod" id="vx-m-cps" data-id="cps"><span id="vx-cl">0</span> | <span id="vx-cr">0</span> CPS</div>
+<div class="vx-mod" id="vx-m-net" data-id="net">pkts --</div>
 <div class="vx-mod" id="vx-m-keys" data-id="keys">
  <div data-k="KeyW" style="grid-column:3/5">W</div>
  <div data-k="KeyA" style="grid-column:1/3;grid-row:2">A</div><div data-k="KeyS" style="grid-column:3/5;grid-row:2">S</div><div data-k="KeyD" style="grid-column:5/7;grid-row:2">D</div>
@@ -14,34 +15,73 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="vx-back"></div>
 <div id="vx-panel">
  <h3>Voxstrap mods</h3><p>Drag the HUD boxes to move them. Right Shift or Esc closes this menu.</p>
- <h4>Mods</h4>
+ <h4>Quick profiles</h4>
+ <div class="row prof"><button data-p="perf">Performance</button><button data-p="pvp">PvP</button><button data-p="visual">Visual</button></div>
+ <h4>HUD mods</h4>
  <div class="row">FPS<button class="tg" data-m="fps"></button></div>
  <div class="row">CPS<button class="tg" data-m="cps"></button></div>
  <div class="row">Keystrokes<button class="tg" data-m="keys"></button></div>
  <div class="row">Clock<button class="tg" data-m="clock"></button></div>
+ <div class="row">Packet stats (reload to start)<button class="tg" data-m="net"></button></div>
+ <h4>Screen mods</h4>
+ <div class="row">Fullbright<button class="tg" data-t="fb"></button></div>
+ <div class="row">Fullbright strength<input type="range" data-s="fbv" min="100" max="250"></div>
+ <div class="row">Saturation<input type="range" data-s="sat" min="0" max="200"></div>
+ <div class="row">Contrast<input type="range" data-s="con" min="80" max="150"></div>
+ <div class="row">Zoom (hold key)<button class="tg" data-t="zoom"></button></div>
+ <div class="row">Zoom amount<input type="range" data-s="zv" min="120" max="500"></div>
+ <div class="row">Zoom key<button id="vx-zkey"></button></div>
  <h4>Look</h4>
- <div class="row">Style<select id="vx-style"><option value="dark">Dark</option><option value="glass">Glass</option></select></div>
- <div class="row">Size<input type="range" id="vx-scale" min="60" max="160"></div>
- <div class="row">Background<input type="range" id="vx-op" min="0" max="80"></div>
- <div class="row">Blur<input type="range" id="vx-blur" min="0" max="20"></div>
- <div class="row">Key color<input type="color" id="vx-acc"></div>
+ <div class="row">Style<select data-s="style"><option value="dark">Dark</option><option value="glass">Glass</option></select></div>
+ <div class="row">Size<input type="range" data-s="scale" min="60" max="160"></div>
+ <div class="row">Background<input type="range" data-s="op" min="0" max="80"></div>
+ <div class="row">Blur (costs speed)<input type="range" data-s="blur" min="0" max="20"></div>
+ <div class="row">Key color<input type="color" data-s="acc"></div>
  <h4>Other</h4>
  <div class="row">Fullscreen<button id="vx-fs">Toggle</button></div>
- <div class="row">Positions<button id="vx-reset">Reset</button></div>
+ <div class="row">HUD positions<button id="vx-reset">Reset</button></div>
+ <details><summary>Tips for old PCs</summary>
+  <p>Set these in the game's own Video Settings: render distance 4 to 6, graphics Fast, smooth lighting Off, clouds Off, particles Minimal, entity shadows Off, max framerate 60. Close other tabs and use a 64-bit Chrome or Edge. Fullbright, saturation, contrast and HUD blur use the graphics card, so turn them off if your FPS drops.</p></details>
 </div>
 <div id="vx-toast">Press Right Shift for the Voxstrap mods menu</div>
 </div>
 `);
 (function(){
 var K='voxstrap-hud-v2';
-var DEF={mods:{fps:{x:1,y:1,on:1},cps:{x:1,y:8,on:1},keys:{x:1,y:55,on:1},clock:{x:92,y:1,on:0}},scale:100,op:35,blur:6,style:'dark',acc:'#ffffff'};
+var DEF={mods:{fps:{x:1,y:1,on:1},cps:{x:1,y:8,on:1},net:{x:1,y:15,on:0},keys:{x:1,y:55,on:1},clock:{x:92,y:1,on:0}},
+  scale:100,op:35,blur:0,style:'dark',acc:'#ffffff',fb:0,fbv:160,sat:100,con:100,zoom:1,zv:250,zkey:'Backquote'};
 function clone(o){return JSON.parse(JSON.stringify(o))}
 var S=clone(DEF);
 try{var o=JSON.parse(localStorage.getItem(K)||'{}');
   for(var k in o){if(k==='mods'){for(var m in o.mods){if(S.mods[m])Object.assign(S.mods[m],o.mods[m])}}else S[k]=o[k]}}catch(e){}
 function $(i){return document.getElementById(i)}
 function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
-var body=document.body,edit=function(){return body.classList.contains('vx-edit')};
+var body=document.body,gf=$('game_frame'),binding=false;
+function edit(){return body.classList.contains('vx-edit')}
+function nm(c){return c.replace('Key','').replace('Digit','').replace('Backquote','`').replace('Right',' Right').replace('Left',' Left')}
+
+// loading screen branding
+var ls=$('loading_screen');
+if(ls&&ls.firstElementChild&&!$('vx-brand'))ls.firstElementChild.insertAdjacentHTML('afterbegin','<div id="vx-brand">Voxstrap<small>Eaglercraft 26.2 build</small></div>');
+
+// packet counter (wraps WebSocket, only when the Packet stats mod was on at page load)
+var net={on:false,s:0,r:0,sb:0,rb:0};
+function size(d){try{return d.byteLength||d.size||d.length||0}catch(e){return 0}}
+function installNet(){
+  if(net.on||!window.WebSocket)return;
+  try{
+    var N=window.WebSocket;
+    var W=function(u,p){
+      var ws=p===undefined?new N(u):new N(u,p);
+      try{var os=ws.send;ws.send=function(d){net.s++;net.sb+=size(d);return os.apply(ws,arguments)};
+        ws.addEventListener('message',function(ev){net.r++;net.rb+=size(ev.data)})}catch(e){}
+      return ws};
+    W.prototype=N.prototype;['CONNECTING','OPEN','CLOSING','CLOSED'].forEach(function(k){W[k]=N[k]});
+    window.WebSocket=W;net.on=true;
+  }catch(e){}
+}
+if(S.mods.net.on)installNet();
+
 function apply(){
   var r=document.documentElement.style,a=S.op/100;
   r.setProperty('--vx-scale',S.scale/100);r.setProperty('--vx-blur',S.blur+'px');r.setProperty('--vx-acc',S.acc);
@@ -50,25 +90,35 @@ function apply(){
   for(var id in S.mods){var el=$('vx-m-'+id),m=S.mods[id];
     el.style.display=m.on?'':'none';el.style.left=m.x+'%';el.style.top=m.y+'%';
     var b=document.querySelector('#vx-panel .tg[data-m="'+id+'"]');b.setAttribute('aria-pressed',!!m.on);b.textContent=m.on?'On':'Off'}
-  $('vx-style').value=S.style;$('vx-scale').value=S.scale;$('vx-op').value=S.op;$('vx-blur').value=S.blur;$('vx-acc').value=S.acc;
+  document.querySelectorAll('#vx-panel .tg[data-t]').forEach(function(b){var on=!!S[b.dataset.t];b.setAttribute('aria-pressed',on);b.textContent=on?'On':'Off'});
+  document.querySelectorAll('#vx-panel [data-s]').forEach(function(c){c.value=S[c.dataset.s]});
+  $('vx-zkey').textContent=binding?'Press a key...':nm(S.zkey);
+  if(gf){var br=S.fb?S.fbv:100,f=[];
+    if(br!==100)f.push('brightness('+br/100+')');if(S.sat!==100)f.push('saturate('+S.sat/100+')');if(S.con!==100)f.push('contrast('+S.con/100+')');
+    gf.style.filter=f.join(' ')}
 }
 apply();
+function setZoom(on){if(!gf)return;gf.style.transition='transform .1s';gf.style.transform=on?'scale('+S.zv/100+')':''}
 function clearKeys(){document.querySelectorAll('#vx-m-keys .on').forEach(function(d){d.classList.remove('on')})}
 function toggle(){
-  body.classList.toggle('vx-edit');
-  if(edit()){clearKeys();try{document.exitPointerLock()}catch(e){}}
+  body.classList.toggle('vx-edit');binding=false;
+  if(edit()){clearKeys();setZoom(0);try{document.exitPointerLock()}catch(e){}}
+  apply();
 }
 window.addEventListener('keydown',function(e){
   if(e.code==='ShiftRight'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)toggle();return}
+  if(binding){if(e.code!=='Escape'){S.zkey=e.code;save()}binding=false;apply();e.stopImmediatePropagation();e.preventDefault();return}
   if(edit()){if(e.code==='Escape')toggle();e.stopImmediatePropagation();e.preventDefault();return}
+  if(S.zoom&&e.code===S.zkey&&!e.repeat)setZoom(1);
   var d=document.querySelector('#vx-m-keys [data-k="'+e.code+'"]');if(d)d.classList.add('on');
 },true);
 window.addEventListener('keyup',function(e){
   if(e.code==='ShiftRight'){e.preventDefault();e.stopImmediatePropagation();return}
+  if(e.code===S.zkey)setZoom(0);
   if(edit()){e.stopImmediatePropagation();return}
   var d=document.querySelector('#vx-m-keys [data-k="'+e.code+'"]');if(d)d.classList.remove('on');
 },true);
-window.addEventListener('blur',clearKeys);
+window.addEventListener('blur',function(){clearKeys();setZoom(0)});
 var cl=[],cr=[];
 window.addEventListener('mousedown',function(e){
   if(edit())return;
@@ -76,23 +126,37 @@ window.addEventListener('mousedown',function(e){
   if(e.button===0)cl.push(performance.now());else if(e.button===2)cr.push(performance.now());
 },true);
 window.addEventListener('mouseup',function(e){var d=document.querySelector('#vx-m-keys [data-m="'+e.button+'"]');if(d)d.classList.remove('on')},true);
-// keep menu clicks away from the game
 ['vx-back','vx-panel'].forEach(function(id){['mousedown','mouseup','click','wheel','contextmenu','pointerdown','pointerup'].forEach(function(t){
   $(id).addEventListener(t,function(e){e.stopPropagation()})})});
 document.querySelectorAll('.vx-mod').forEach(function(el){['mousedown','mouseup','click','contextmenu'].forEach(function(t){
   el.addEventListener(t,function(e){if(edit())e.stopPropagation()})})});
 $('vx-back').addEventListener('mousedown',function(){toggle()});
+
+function preset(p){
+  var M=S.mods;
+  if(p==='perf'){M.fps.on=1;M.cps.on=0;M.keys.on=0;M.clock.on=0;S.fb=0;S.sat=100;S.con=100;S.blur=0;S.style='dark';S.zoom=1}
+  if(p==='pvp'){M.fps.on=1;M.cps.on=1;M.keys.on=1;M.clock.on=0;S.fb=0;S.sat=100;S.con=100;S.blur=0}
+  if(p==='visual'){M.fps.on=1;S.fb=1;S.fbv=130;S.sat=125;S.con=105}
+}
 $('vx-panel').addEventListener('click',function(e){
-  var b=e.target.closest('.tg');if(b){var m=S.mods[b.dataset.m];m.on=m.on?0:1;save();apply()}
+  var b=e.target.closest('button');if(!b)return;
+  if(b.dataset.m){var m=S.mods[b.dataset.m];m.on=m.on?0:1;if(b.dataset.m==='net'&&m.on)installNet()}
+  else if(b.dataset.t){S[b.dataset.t]=S[b.dataset.t]?0:1}
+  else if(b.dataset.p){preset(b.dataset.p)}
+  else return;
+  save();apply();
 });
-$('vx-style').onchange=function(){S.style=this.value;save();apply()};
-$('vx-scale').oninput=function(){S.scale=+this.value;save();apply()};
-$('vx-op').oninput=function(){S.op=+this.value;save();apply()};
-$('vx-blur').oninput=function(){S.blur=+this.value;save();apply()};
-$('vx-acc').oninput=function(){S.acc=this.value;save();apply()};
+$('vx-panel').addEventListener('input',function(e){
+  var c=e.target,k=c.dataset&&c.dataset.s;if(!k)return;
+  S[k]=(c.type==='range')?+c.value:c.value;save();apply();
+});
+$('vx-panel').addEventListener('change',function(e){
+  var c=e.target,k=c.dataset&&c.dataset.s;if(!k||c.tagName!=='SELECT')return;S[k]=c.value;save();apply();
+});
+$('vx-zkey').onclick=function(){binding=true;apply()};
 $('vx-fs').onclick=function(){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}};
 $('vx-reset').onclick=function(){for(var id in DEF.mods){S.mods[id].x=DEF.mods[id].x;S.mods[id].y=DEF.mods[id].y}save();apply()};
-// drag modules while the menu is open
+
 var drag=null;
 document.querySelectorAll('.vx-mod').forEach(function(el){
   el.addEventListener('pointerdown',function(e){
@@ -112,19 +176,24 @@ document.querySelectorAll('.vx-mod').forEach(function(el){
   }
   el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
 });
-var frames=0,last=performance.now(),lastClock='';
+
+var frames=0,last=performance.now(),lastClock='',ps=0,pr=0;
 (function loop(t){frames++;
   if(t-last>=1000){
-    $('vx-fps').textContent=Math.round(frames*1000/(t-last));frames=0;last=t;
+    var dt=(t-last)/1000;
+    $('vx-fps').textContent=Math.round(frames/dt);frames=0;last=t;
     var n=performance.now();cl=cl.filter(function(c){return n-c<1000});cr=cr.filter(function(c){return n-c<1000});
     $('vx-cl').textContent=cl.length;$('vx-cr').textContent=cr.length;$('vx-kl').textContent=cl.length;$('vx-kr').textContent=cr.length;
     var d=new Date(),c=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
     if(c!==lastClock){$('vx-m-clock').textContent=c;lastClock=c}
+    if(S.mods.net.on){
+      $('vx-m-net').textContent=net.on?('pkts up '+Math.round((net.s-ps)/dt)+' | down '+Math.round((net.r-pr)/dt)+' /s'):'pkts: reload page';
+      ps=net.s;pr=net.r}
   }
   requestAnimationFrame(loop)})(last);
 var tm=setInterval(function(){
   var l=$('loading_screen');
-  if(!l||getComputedStyle(l).display==='none'||l.style.opacity==='0'){
+  if(!l||getComputedStyle(l).display==='none'||l.style.opacity==='0'||l.classList.contains('is-ready')){
     var t=$('vx-toast');t.style.display='block';clearInterval(tm);setTimeout(function(){t.style.display='none'},6000)}
 },500);
 })();
