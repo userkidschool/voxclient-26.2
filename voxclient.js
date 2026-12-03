@@ -201,3 +201,188 @@ var tm=setInterval(function(){
     var t=$('vx-toast');t.style.display='block';clearInterval(tm);setTimeout(function(){t.style.display='none'},6000)}
 },500);
 })();
+
+/* ===== Vox Client: profile pill, account switcher, background picker ===== */
+(function(){
+try{
+var BG=[['blackhole','Black Hole'],['city','Night City'],['aurora','Aurora'],['synthwave','Synthwave'],['nebula','Nebula'],['ocean','Deep Sea']];
+var PKEY='_eaglercraftX.p',AK='vx-accts',BK='vx-bg';
+function $(i){return document.getElementById(i)}
+function lget(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lset(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function ldel(k){try{localStorage.removeItem(k)}catch(e){}}
+var bgId=lget(BK);if(!BG.some(function(b){return b[0]===bgId}))bgId='blackhole';
+document.documentElement.style.setProperty('--vx-ls','url(backgrounds/'+bgId+'.jpg)');
+
+/* ---------- accounts ---------- */
+var A=null;try{A=JSON.parse(lget(AK)||'null')}catch(e){}
+if(!A||!A.list||!A.list.length)A={active:'main',list:[{id:'main',name:'Player',head:null,snap:lget(PKEY)}]};
+try{var pend=sessionStorage.getItem('vx-pending');
+  if(pend){sessionStorage.removeItem('vx-pending');
+    var tg=A.list.filter(function(a){return a.id===pend})[0];
+    if(tg){if(tg.snap!=null)lset(PKEY,tg.snap);else ldel(PKEY);A.active=pend}}}catch(e){}
+function cur(){return A.list.filter(function(a){return a.id===A.active})[0]||A.list[0]}
+function saveA(){lset(AK,JSON.stringify(A))}
+function b64bytes(v){try{var s=atob(v),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}catch(e){return null}}
+function gunzip(u){var ds=new DecompressionStream('gzip'),w=ds.writable.getWriter();w.write(u);w.close();return new Response(ds.readable).arrayBuffer().then(function(b){return new Uint8Array(b)})}
+function findName(b){
+  var key=[117,115,101,114,110,97,109,101];
+  for(var i=0;i<b.length-12;i++){var ok=true;for(var k=0;k<8;k++)if(b[i+k]!==key[k]){ok=false;break}
+    if(!ok)continue;
+    var len=(b[i+8]<<8)|b[i+9];
+    if(len>=3&&len<=16){var s='';for(var j=0;j<len;j++)s+=String.fromCharCode(b[i+10+j]);if(/^[A-Za-z0-9_]+$/.test(s))return s}
+  }
+  return null;
+}
+function parseName(v){
+  if(!v)return Promise.resolve(null);
+  var u=b64bytes(v)||new TextEncoder().encode(v);
+  var first=findName(u);if(first)return Promise.resolve(first);
+  if(u[0]===0x1f&&u[1]===0x8b&&window.DecompressionStream)return gunzip(u).then(findName).catch(function(){return null});
+  return Promise.resolve(null);
+}
+function snapshot(){
+  var c=cur(),v=lget(PKEY);
+  if(v!==c.snap){c.snap=v;saveA();parseName(v).then(function(n){if(n&&n!==c.name){c.name=n;saveA();render()}})}
+}
+var STEVE=['bbbbbbbb','bbbbbbbb','bssssssb','ssssssss','sweessews','ssssssss','sssmmsss','sssmmsss'];
+var SC={b:'#4a3321',s:'#c58c68',w:'#ffffff',e:'#4b3fb8',m:'#8a5a3c'};
+var steveUrl=(function(){var c=document.createElement('canvas');c.width=c.height=8;var x=c.getContext('2d');
+  for(var y=0;y<8;y++)for(var i=0;i<8;i++){x.fillStyle=SC[STEVE[y][i]];x.fillRect(i,y,1,1)}return c.toDataURL()})();
+function headOf(a){return a.head||steveUrl}
+function headFromFile(file,cb){
+  var img=new Image();img.onload=function(){var c=document.createElement('canvas');c.width=c.height=32;var x=c.getContext('2d');
+    x.imageSmoothingEnabled=false;x.drawImage(img,8,8,8,8,0,0,32,32);if(img.width>=48)x.drawImage(img,40,8,8,8,0,0,32,32);cb(c.toDataURL())};
+  img.onerror=function(){cb(null)};img.src=URL.createObjectURL(file);
+}
+
+/* ---------- markup ---------- */
+document.body.insertAdjacentHTML('beforeend',
+'<div id="vx-pill"><button id="vx-pillbtn" type="button"><img id="vx-head" alt=""><span id="vx-pname">Player</span><i></i></button>'+
+'<div id="vx-menu"><div id="vx-acclist"></div><button id="vx-addacc" type="button">+ Add account</button><hr>'+
+'<button id="vx-bgbtn" type="button">Backgrounds</button><button id="vx-hudbtn" type="button">HUD and mods (Right Shift)</button></div></div>'+
+'<div class="vx-overlay" id="vx-addbox"><div class="vx-box vx-form" style="width:min(430px,94vw)"><h3>Add account</h3>'+
+'<p>Each account keeps its own username and skin. A new account starts empty: after the game loads, open Edit Profile and set the same username and skin. Vox Client remembers it from then on.</p>'+
+'<label>Username</label><input type="text" id="vx-newname" maxlength="16" autocomplete="off" spellcheck="false">'+
+'<label>Skin picture for the head icon (optional PNG)</label><div class="pv"><img id="vx-newhead" alt=""><input type="file" id="vx-newskin" accept="image/png"></div>'+
+'<div class="vx-foot"><span id="vx-addmsg"></span><button class="vx-btn2" id="vx-addcancel" type="button">Cancel</button><button class="vx-btn2 main" id="vx-addok" type="button">Add and switch</button></div></div></div>'+
+'<div class="vx-overlay" id="vx-bgbox"><div class="vx-box"><h3>Backgrounds</h3><p>The title screen background slowly turns around you. Pick one, then reload to see it.</p>'+
+'<div id="vx-bggrid"></div><div class="vx-foot"><span id="vx-bgmsg"></span><button class="vx-btn2" id="vx-bgclose" type="button">Close</button><button class="vx-btn2 main" id="vx-bgapply" type="button">Apply and reload</button></div></div></div>');
+
+var pill=$('vx-pill');
+['mousedown','mouseup','click','wheel','contextmenu','pointerdown','pointerup','keydown','keyup','keypress'].forEach(function(t){
+  [pill,$('vx-addbox'),$('vx-bgbox')].forEach(function(el){el.addEventListener(t,function(e){e.stopPropagation()})})});
+
+function render(){
+  var c=cur();$('vx-head').src=headOf(c);$('vx-pname').textContent=c.name;
+  var list=$('vx-acclist');list.innerHTML='';
+  A.list.forEach(function(a){
+    var b=document.createElement('button');b.type='button';if(a.id===A.active)b.className='on';
+    var im=document.createElement('img');im.src=headOf(a);var sp=document.createElement('span');sp.textContent=a.name;
+    b.appendChild(im);b.appendChild(sp);
+    if(a.id===A.active){var ck=document.createElement('span');ck.className='chk';ck.textContent='\u2713';b.appendChild(ck)}
+    else{var d=document.createElement('span');d.className='del';d.textContent='\u00d7';d.title='Remove account';
+      d.onclick=function(e){e.stopPropagation();if(confirm('Remove account '+a.name+' from Vox Client?')){A.list=A.list.filter(function(x){return x.id!==a.id});saveA();render()}};b.appendChild(d)}
+    b.onclick=function(){switchTo(a.id)};
+    list.appendChild(b);
+  });
+}
+function switchTo(id){
+  if(id===A.active)return;snapshot();
+  try{sessionStorage.setItem('vx-pending',id)}catch(e){}
+  saveA();location.reload();
+}
+$('vx-pillbtn').onclick=function(e){pill.classList.toggle('open')};
+document.addEventListener('mousedown',function(e){if(!pill.contains(e.target))pill.classList.remove('open')},true);
+document.addEventListener('pointerlockchange',function(){pill.classList.toggle('hide',!!document.pointerLockElement);if(document.pointerLockElement)pill.classList.remove('open')});
+
+/* add account */
+var newHead=null;
+$('vx-addacc').onclick=function(){pill.classList.remove('open');newHead=null;$('vx-newname').value='';$('vx-newhead').src=steveUrl;$('vx-addmsg').textContent='';$('vx-newskin').value='';$('vx-addbox').classList.add('show');setTimeout(function(){$('vx-newname').focus()},50)};
+$('vx-addcancel').onclick=function(){$('vx-addbox').classList.remove('show')};
+$('vx-newskin').onchange=function(){var f=this.files&&this.files[0];if(!f)return;headFromFile(f,function(u){newHead=u;if(u)$('vx-newhead').src=u})};
+$('vx-addok').onclick=function(){
+  var n=$('vx-newname').value.trim();
+  if(!/^[A-Za-z0-9_]{3,16}$/.test(n)){$('vx-addmsg').textContent='Use 3 to 16 letters, numbers or _';return}
+  if(A.list.some(function(a){return a.name.toLowerCase()===n.toLowerCase()})){$('vx-addmsg').textContent='That account already exists';return}
+  snapshot();var id='a'+Date.now();A.list.push({id:id,name:n,head:newHead,snap:null});
+  try{sessionStorage.setItem('vx-pending',id)}catch(e){}
+  saveA();location.reload();
+};
+$('vx-hudbtn').onclick=function(){pill.classList.remove('open');try{window.dispatchEvent(new KeyboardEvent('keydown',{code:'ShiftRight',key:'Shift',bubbles:true}))}catch(e){}};
+
+/* ---------- backgrounds ---------- */
+var chosen=bgId;
+function renderBG(){
+  var g=$('vx-bggrid');g.innerHTML='';
+  BG.forEach(function(b,i){
+    var d=document.createElement('div');d.className='vx-card'+(b[0]===chosen?' sel':'');d.style.backgroundImage='url(backgrounds/'+b[0]+'.jpg)';d.style.animationDelay=(i*60)+'ms';
+    var s=document.createElement('span');s.textContent=b[1];d.appendChild(s);
+    d.onclick=function(){chosen=b[0];$('vx-bgmsg').textContent=b[0]===bgId?'':'Press Apply and reload to switch';renderBG()};g.appendChild(d)});
+}
+$('vx-bgbtn').onclick=function(){pill.classList.remove('open');chosen=bgId;$('vx-bgmsg').textContent='';renderBG();$('vx-bgbox').classList.add('show')};
+$('vx-bgclose').onclick=function(){$('vx-bgbox').classList.remove('show')};
+$('vx-bgapply').onclick=function(){if(chosen===bgId){$('vx-bgbox').classList.remove('show');return}lset(BK,chosen);location.reload()};
+['vx-addbox','vx-bgbox'].forEach(function(id){$(id).addEventListener('mousedown',function(e){if(e.target===$(id))$(id).classList.remove('show')})});
+
+render();setInterval(snapshot,5000);window.addEventListener('pagehide',snapshot);snapshot();
+
+/* ---------- swap the title screen panorama inside the game files before the game reads them ---------- */
+if(bgId!=='blackhole'&&window.DecompressionStream&&window.CompressionStream){
+  (function(){
+    var CT=null;function crc(u){if(!CT){CT=new Uint32Array(256);for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?(0xEDB88320^(c>>>1)):(c>>>1);CT[n]=c>>>0}}
+      var c=0xFFFFFFFF;for(var i=0;i<u.length;i++)c=CT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+    function cat(parts){var n=0;parts.forEach(function(p){n+=p.length});var o=new Uint8Array(n),p0=0;parts.forEach(function(p){o.set(p,p0);p0+=p.length});return o}
+    function u32(n){return new Uint8Array([n>>>24&255,n>>>16&255,n>>>8&255,n&255])}
+    function gz(u){var cs=new CompressionStream('gzip'),w=cs.writable.getWriter();w.write(u);w.close();return new Response(cs.readable).arrayBuffer().then(function(b){return new Uint8Array(b)})}
+    function png(c){return new Promise(function(res){c.toBlob(function(b){b.arrayBuffer().then(function(a){res(new Uint8Array(a))})},'image/png')})}
+    function faces(img){
+      var s=document.createElement('canvas');s.width=2048;s.height=512;var x=s.getContext('2d');
+      x.drawImage(img,0,0,1024,512);x.save();x.translate(2048,0);x.scale(-1,1);x.drawImage(img,0,0,1024,512);x.restore();
+      var out=[];for(var i=0;i<4;i++){var c=document.createElement('canvas');c.width=c.height=512;c.getContext('2d').drawImage(s,i*512,0,512,512,0,0,512,512);out.push(png(c))}
+      function avg(y0){var d=x.getImageData(0,y0,1024,8).data,r=0,g=0,b=0,n=d.length/4;for(var i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}return'rgb('+Math.round(r/n)+','+Math.round(g/n)+','+Math.round(b/n)+')'}
+      [avg(0),avg(504)].forEach(function(col){var c=document.createElement('canvas');c.width=c.height=512;var cx=c.getContext('2d');cx.fillStyle=col;cx.fillRect(0,0,512,512);out.push(png(c))});
+      return Promise.all(out);
+    }
+    var img=new Image();
+    img.onload=function(){
+      faces(img).then(function(F){
+        var node=document.getElementById('eag-inline-assets');if(!node)return;
+        var lines=node.textContent.split('\n'),parts=[];
+        for(var i=0;i<lines.length;i++){var l=lines[i].trim();if(l){var s=atob(l),u=new Uint8Array(s.length);for(var k=0;k<s.length;k++)u[k]=s.charCodeAt(k);parts.push(u)}}
+        var raw=cat(parts),g0=-1;
+        for(var i=0;i<400;i++)if(raw[i]===0x1f&&raw[i+1]===0x8b&&raw[i+2]===8){g0=i;break}
+        if(g0<0)return;
+        var tail=raw.subarray(raw.length-8);if(String.fromCharCode.apply(null,tail)!==':::YEE:>')return;
+        return gunzip(raw.subarray(g0,raw.length-8)).then(function(dec){
+          var out=[],p=0,td=new TextDecoder(),te=new TextEncoder();
+          while(p<dec.length){
+            var start=p,tag=String.fromCharCode(dec[p],dec[p+1],dec[p+2],dec[p+3]);p+=4;
+            if(tag==='HEAD'){p+=1+dec[p];p+=4+(((dec[p]<<24)|(dec[p+1]<<16)|(dec[p+2]<<8)|dec[p+3])>>>0)}
+            else if(tag==='FILE'){
+              var nl=dec[p],name=td.decode(dec.subarray(p+1,p+1+nl));p+=1+nl;
+              var l=((dec[p]<<24)|(dec[p+1]<<16)|(dec[p+2]<<8)|dec[p+3])>>>0;p+=4+l;
+              var m=/^assets\/minecraft\/textures\/gui\/title\/background\/panorama_([0-5])\.png$/.exec(name);
+              if(p<dec.length&&dec[p]===62)p++;
+              if(m){var d=F[+m[1]],nb=te.encode(name),blk=cat([u32(crc(d)),d,new Uint8Array([58])]);
+                out.push(cat([new Uint8Array([70,73,76,69,nb.length]),nb,u32(blk.length),blk,new Uint8Array([62])]));continue}
+              out.push(dec.subarray(start,p));continue}
+            else{out.push(dec.subarray(start));p=dec.length;continue}
+            if(p<dec.length&&dec[p]===62)p++;
+            out.push(dec.subarray(start,p));
+          }
+          return gz(cat(out));
+        }).then(function(ngz){
+          var nr=cat([raw.subarray(0,g0),ngz,tail]),chunks=[];
+          for(var o=0;o<nr.length;o+=196608){var sub=nr.subarray(o,o+196608),bin='';
+            for(var q=0;q<sub.length;q+=8192)bin+=String.fromCharCode.apply(null,sub.subarray(q,q+8192));chunks.push(btoa(bin))}
+          var n2=document.getElementById('eag-inline-assets');if(!n2)return;
+          n2.setAttribute('data-size',String(nr.length));n2.textContent='\n'+chunks.join('\n')+'\n';
+        });
+      }).catch(function(){});
+    };
+    img.src='backgrounds/'+bgId+'.jpg';
+  })();
+}
+}catch(e){try{console.warn('Vox Client profile/background addon failed',e)}catch(x){}}
+})();
