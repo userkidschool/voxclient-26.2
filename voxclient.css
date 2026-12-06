@@ -1,55 +1,113 @@
-/* Vox Client HUD styles. Edit colors, sizes and fonts here. */
+/* Vox Client 2 styles. Edit colors, sizes and fonts here. */
 .vx{font-family:"Segoe UI",system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none}
+.vx button,.vx select,.vx input{font-family:inherit}
+
+/* ---------- HUD boxes (no backdrop blur unless you turn it on: blur over the game canvas is re-drawn every frame) ---------- */
 .vx-mod{position:fixed;z-index:2147483002;pointer-events:none;transform-origin:0 0;transform:scale(var(--vx-scale,1));
  background:var(--vx-bg,rgba(0,0,0,.35));border:1px solid rgba(255,255,255,var(--vx-bd,.08));border-radius:6px;
- backdrop-filter:blur(var(--vx-blur,6px));-webkit-backdrop-filter:blur(var(--vx-blur,6px));
- font-size:15px;font-weight:600;padding:6px 12px;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap}
-body.vx-edit .vx-mod{pointer-events:auto;cursor:move;outline:1px dashed rgba(255,255,255,.5)}
+ font-size:14px;font-weight:600;letter-spacing:.01em;padding:5px 10px;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap}
+body.vx-blur .vx-mod{backdrop-filter:blur(var(--vx-blur,0px));-webkit-backdrop-filter:blur(var(--vx-blur,0px))}
+body.vx-nohud .vx-mod{display:none!important}
+body.vx-edit .vx-mod{pointer-events:auto;cursor:move;outline:1px dashed rgba(255,255,255,.55)}
+.vx-mod.vx-ghost{opacity:.45}
 .vx-mod small{font-weight:400;opacity:.75;margin-left:4px;font-size:.8em}
 #vx-m-keys{padding:6px;display:grid;grid-template-columns:repeat(6,19px);gap:4px}
-#vx-m-keys div{height:36px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:5px;
+#vx-m-keys div{height:36px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:4px;
  background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.18);font-size:13px;line-height:1.1}
 #vx-m-keys div small{margin:0;font-size:10px}
 #vx-m-keys .on{background:var(--vx-acc,#fff);color:#111;text-shadow:none}
-#vx-back{position:fixed;inset:0;z-index:2147483001;display:none;background:rgba(0,10,20,.4)}
-#vx-panel{position:fixed;z-index:2147483003;display:none;right:20px;top:50%;transform:translateY(-50%);width:min(340px,92vw);max-height:92vh;overflow:auto;
- padding:16px;font-size:14px;background:rgba(14,22,34,.72);border:1px solid rgba(255,255,255,.25);border-radius:14px;
- backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 12px 40px rgba(0,0,0,.4)}
-body.vx-edit #vx-back,body.vx-edit #vx-panel{display:block}
-#vx-panel h3{margin:0 0 4px;font-size:17px}
-#vx-panel p{margin:0 0 12px;opacity:.7;font-size:12px}
-#vx-panel .row{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;margin-bottom:5px;border-radius:8px;background:rgba(255,255,255,.06)}
-#vx-panel button,#vx-panel select{font:inherit;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);border-radius:7px;padding:3px 10px;cursor:pointer}
-#vx-panel select option{color:#000}
-#vx-panel input[type=range]{width:130px}
-#vx-panel input[type=color]{width:36px;height:24px;padding:0;border:0;background:none;cursor:pointer}
-#vx-panel .tg[aria-pressed=true]{background:#7fe3ff;color:#04202d;border-color:transparent}
-#vx-panel h4{margin:12px 0 6px;font-size:12px;opacity:.7;font-weight:600}
-#vx-toast{position:fixed;z-index:2147483000;bottom:18px;left:50%;transform:translateX(-50%);padding:8px 16px;font-size:13px;display:none;
- background:rgba(0,0,0,.45);border-radius:8px}
+#vx-m-keys.no-mouse .vx-kmb{display:none}
+#vx-m-keys.no-space .vx-ksp{display:none}
 
-/* v3 additions */
-#vx-panel .prof{gap:6px}
-#vx-panel .prof button{flex:1}
-#vx-panel details{margin-top:10px;font-size:12px;opacity:.85}
-#vx-panel details summary{cursor:pointer}
-#vx-panel details p{margin:6px 0 0}
+/* ---------- password mask cover (sits exactly over the game's chat box) ---------- */
+#vx-mask{position:fixed;z-index:2147483001;display:none;pointer-events:none;box-sizing:border-box;overflow:hidden;white-space:pre;
+ background:#0a0a0a;color:#fff;font-family:"Segoe UI",Consolas,"DejaVu Sans Mono",monospace;font-weight:600;text-shadow:1px 1px 0 #3a3a3a}
+#vx-mask i{display:inline-block;width:.5em;height:1px;background:#fff;vertical-align:baseline;margin-left:1px;animation:vxblink 1s steps(1) infinite}
+@keyframes vxblink{50%{opacity:0}}
+
+/* ---------- toast + HUD edit bar ---------- */
+#vx-toast{position:fixed;z-index:2147483000;bottom:18px;left:50%;transform:translateX(-50%);padding:8px 16px;font-size:13px;display:none;background:rgba(0,0,0,.55);border-radius:8px}
+#vx-back{position:fixed;inset:0;z-index:2147483001;display:none;background:rgba(2,6,14,.55)}
+body.vx-open #vx-back,body.vx-edit #vx-back{display:block}
+body.vx-edit #vx-back{background:rgba(2,6,14,.35)}
+#vx-hudbar{position:fixed;z-index:2147483004;left:50%;bottom:22px;transform:translateX(-50%);display:none;align-items:center;gap:10px;padding:10px 14px;
+ background:rgba(10,16,28,.92);border:1px solid rgba(255,255,255,.2);border-radius:12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+body.vx-edit #vx-hudbar{display:flex}
+#vx-hudbar button,.vx-btn3,.vx-back2,.vx-x{font:600 13px "Segoe UI",system-ui,sans-serif;color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:7px 12px;cursor:pointer}
+#vx-hudbar button:hover,.vx-btn3:hover,.vx-back2:hover,.vx-x:hover{background:rgba(255,255,255,.2)}
+#vx-hudbar button.main{background:var(--vx-acc,#7fe3ff);color:#04202d;border-color:transparent}
+
+/* ---------- mods menu window (OneClient style: sidebar + mod cards) ---------- */
+#vx-win{position:fixed;z-index:2147483003;left:50%;top:50%;transform:translate(-50%,-50%);display:none;width:min(980px,95vw);height:min(620px,90vh);
+ background:#0e1118;border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.6);overflow:hidden;color:#e8edf5;font-size:14px}
+body.vx-open #vx-win{display:flex;animation:vxwin .15s ease-out}
+.vx-side{width:200px;flex:none;background:#0a0d13;border-right:1px solid rgba(255,255,255,.08);padding:16px 10px;display:flex;flex-direction:column;gap:3px}
+.vx-logo{font:800 20px "Segoe UI",system-ui,sans-serif;letter-spacing:.14em;padding:2px 10px 18px;color:#fff}
+.vx-logo b{display:block;font-size:11px;letter-spacing:.42em;color:var(--vx-acc,#7fe3ff);font-weight:700;margin-top:2px}
+.vx-grow{flex:1}
+.vx-nav{display:flex;align-items:center;gap:11px;width:100%;padding:9px 11px;border:0;border-radius:9px;background:transparent;color:#aeb8c8;font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer;text-align:left}
+.vx-nav:hover{background:rgba(255,255,255,.06);color:#fff}
+.vx-nav.on{background:rgba(127,227,255,.13);color:var(--vx-acc,#7fe3ff)}
+.vx-nav.vx-edit{border:1px dashed rgba(255,255,255,.2)}
+.vx-right{flex:1;min-width:0;display:flex;flex-direction:column}
+.vx-top{display:flex;gap:10px;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.08)}
+.vx-search{flex:1;padding:9px 13px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:#151a24;color:#fff;font:500 14px "Segoe UI",system-ui,sans-serif;outline:none}
+.vx-search:focus{border-color:var(--vx-acc,#7fe3ff)}
+.vx-x{width:38px;padding:0}
+.vx-main{flex:1;overflow:auto;padding:6px 20px 20px}
+.vx-main::-webkit-scrollbar{width:8px}.vx-main::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:4px}
+.vx-h,.vx-mp h2{margin:18px 0 10px;font:700 12px "Segoe UI",system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#7d8aa0}
+.vx-mp h2{font-size:18px;letter-spacing:0;text-transform:none;color:#fff;margin:6px 0 4px}
+.vx-mp h2.vx-h2b{margin-top:22px}
+.vx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.vx-card2{display:flex;flex-direction:column;padding:14px;background:#151a24;border:1px solid rgba(255,255,255,.08);border-radius:12px;cursor:pointer;min-height:118px;transition:border-color .15s,background .15s}
+.vx-card2:hover{border-color:rgba(255,255,255,.22);background:#191f2b}
+.vx-card2.on{border-color:rgba(127,227,255,.45)}
+.vx-chead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.vx-cname{font:700 15px "Segoe UI",system-ui,sans-serif;color:#fff}
+.vx-card2 p{margin:6px 0 10px;font-size:12.5px;line-height:1.4;color:#93a0b5;flex:1}
+.vx-cfoot{display:flex;align-items:center;justify-content:space-between}
+.vx-tag{font-size:11px;padding:2px 8px;border-radius:20px;background:rgba(255,255,255,.07);color:#9fb0c8}
+.vx-gear{font:600 12px "Segoe UI",system-ui,sans-serif;color:#c5d0e0;background:transparent;border:0;cursor:pointer;padding:2px 4px}
+.vx-gear:hover{color:var(--vx-acc,#7fe3ff)}
+.vx-sw{position:relative;flex:none;width:38px;height:22px;border-radius:12px;border:0;background:#2a3140;cursor:pointer;transition:background .15s;padding:0}
+.vx-sw i{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.vx-sw[aria-checked=true]{background:var(--vx-acc,#7fe3ff)}
+.vx-sw[aria-checked=true] i{transform:translateX(16px);background:#04202d}
+.vx-mp{max-width:640px}
+.vx-mph{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+.vx-mpd{margin:0 0 14px;color:#93a0b5;font-size:13px}
+.vx-back2{margin:12px 0 0;padding:5px 10px}
+.vx-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 14px;margin-bottom:6px;background:#151a24;border-radius:10px;border:1px solid rgba(255,255,255,.06)}
+.vx-row.col{flex-direction:column;align-items:stretch;gap:8px}
+.vx-row label{font-size:13.5px;color:#d5deeb}
+.vx-row select,.vx-txt{padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:#0e1118;color:#fff;font:500 13px "Segoe UI",system-ui,sans-serif}
+.vx-row select option{color:#000;background:#fff}
+.vx-txt{outline:none}.vx-txt:focus{border-color:var(--vx-acc,#7fe3ff)}
+.vx-rng{display:flex;align-items:center;gap:10px}
+.vx-rng input{width:170px;accent-color:var(--vx-acc,#7fe3ff)}
+.vx-val{min-width:46px;text-align:right;color:#93a0b5;font-size:12.5px}
+.vx-row input[type=color]{width:38px;height:26px;padding:0;border:0;background:none;cursor:pointer}
+.vx-note{margin:8px 0;font-size:12px;line-height:1.45;color:#7d8aa0}
+.vx-btns{display:flex;gap:8px;margin-top:10px}
+.vx-btn3.danger{border-color:rgba(255,120,120,.4);color:#ffb4b4}
+.vx-prof{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;padding:12px 14px;margin-bottom:8px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:#151a24;color:#fff;cursor:pointer;font:500 13px "Segoe UI",system-ui,sans-serif}
+.vx-prof b{font-size:15px}.vx-prof span{color:#93a0b5}
+.vx-prof:hover{border-color:rgba(127,227,255,.45)}.vx-prof.done{background:rgba(127,227,255,.18)}
+@keyframes vxwin{from{opacity:0}to{opacity:1}}
+@media (max-width:700px){.vx-side{width:56px}.vx-nav span,.vx-logo{display:none}}
+
+/* ---------- loading screen: dark look, progress bar ---------- */
+#vx-prog{position:relative;width:min(420px,70vw);height:4px;margin:18px auto 0;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
+#vx-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fe3ff,#6aa8ff);border-radius:4px;transition:width .25s ease-out}
 /* loading screen: dark glass look (the game's own red Mojang-style stage is left alone) */
 #loading_screen:not(.minecraft-stage){background:#02040c!important}
 #loading_screen:not(.minecraft-stage) #boot_image{display:none!important}
 #loading_screen #boot_status{color:#cfe8f5!important}
-
-
-#vx-panel .note{margin:-2px 0 6px;font-size:11px;opacity:.65}
-/* Lunar / OneClient style HUD boxes */
-.vx-mod{font-family:"Segoe UI",system-ui,sans-serif;font-size:14px;font-weight:600;letter-spacing:.01em;border-radius:5px;padding:5px 10px}
-#vx-m-keys div{border-radius:4px}
-
 /* Vox Client: no red Mojang stage. Use the same dark screen from start to finish. */
 #loading_screen.minecraft-stage{background:#02040c!important}
 #loading_screen.minecraft-stage #mojang_stage{display:none!important}
 #loading_screen.minecraft-stage #boot_status{display:block!important}
-#loading_screen.minecraft-stage 
 /* ===== Vox Client: loading screen, profile pill, background picker ===== */
 #loading_screen{overflow:hidden}
 #loading_screen::before{content:"";position:absolute;inset:-10%;z-index:-1;background:#02040c var(--vx-ls,url(backgrounds/blackhole.jpg)) center/cover no-repeat;animation:vxpan 26s ease-in-out infinite alternate;will-change:transform}
@@ -62,7 +120,7 @@ body.vx-edit #vx-back,body.vx-edit #vx-panel{display:block}
 #vx-pill{transition:opacity .2s}
 @keyframes vxin{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:none}}
 #vx-pillbtn{display:flex;align-items:center;gap:10px;height:46px;padding:0 14px 0 8px;cursor:pointer;color:#fff;font:600 15px "Segoe UI",system-ui,sans-serif;
- background:rgba(8,20,36,.55);border:1px solid rgba(255,255,255,.28);border-radius:12px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+ background:rgba(8,20,36,.55);border:1px solid rgba(255,255,255,.28);border-radius:12px;
  box-shadow:0 6px 22px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.2);transition:transform .15s,box-shadow .2s,border-color .2s}
 #vx-pillbtn:hover{transform:translateY(-1px);border-color:rgba(127,227,255,.8);box-shadow:0 8px 28px rgba(60,170,255,.35),inset 0 1px 0 rgba(255,255,255,.25)}
 #vx-pillbtn img{width:32px;height:32px;border-radius:6px;image-rendering:pixelated;background:#222}
@@ -106,3 +164,4 @@ body.vx-edit #vx-back,body.vx-edit #vx-panel{display:block}
 .vx-form .pv{display:flex;align-items:center;gap:12px;margin-top:10px}
 .vx-form .pv img{width:48px;height:48px;border-radius:8px;image-rendering:pixelated;background:#222}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#loading_screen.minecraft-stage #vx-prog{display:block!important}
