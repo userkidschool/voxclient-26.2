@@ -6,6 +6,16 @@
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
 var KEY = 'vx-cfg-v3', OLDKEY = 'voxstrap-hud-v2';
+/* remember which elements the game listens to for key events, so typed-for-you keys reach the same place */
+var keyTargets = [];
+(function () {
+  var o = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (t, l, opt) {
+    if ((t === 'keydown' || t === 'keyup') && this !== window && this !== document && this.nodeType === 1 && keyTargets.indexOf(this) < 0 && !(this.closest && this.closest('[id^="vx-"]'))) keyTargets.push(this);
+    return o.call(this, t, l, opt);
+  };
+})();
+var synth = false, swallowed = {};
 
 /* ------------------------------------------------------------------ settings */
 var DEF = {
@@ -18,7 +28,7 @@ var DEF = {
     net:   { on: 0, x: 1,  y: 15, bw: 1 },
     zoom:  { on: 1, key: 'Backquote', amt: 250 },
     filt:  { on: 0, sat: 100, con: 100, bri: 100 },
-    mask:  { on: 1, cmds: 'login,l,register,reg,changepassword,cp,unregister', ch: '*', gui: 'auto' },
+    mask:  { on: 1, style: 'inline', cmds: 'login,l,register,reg,changepassword,cp,unregister', ch: '*', gui: 'auto' },
     rscale:{ on: 1 }
   },
   ui: { scale: 100, op: 35, blur: 0, style: 'dark', acc: '#7fe3ff', menus: 0 }
@@ -69,8 +79,9 @@ var MODS = [
   { id: 'filt', cat: 'Visual', name: 'Color filters', desc: 'Saturation, contrast and brightness. Uses the graphics card, turn off if FPS drops.',
     opts: [{ k: 'sat', t: 'range', l: 'Saturation', min: 0, max: 200, u: '%' }, { k: 'con', t: 'range', l: 'Contrast', min: 80, max: 150, u: '%' }, { k: 'bri', t: 'range', l: 'Brightness', min: 60, max: 140, u: '%' }] },
   { id: 'rscale', cat: 'Performance', name: 'Render scale', noToggle: 1, desc: 'Draw the game at a lower resolution for more FPS. Needs a reload.' },
-  { id: 'mask', cat: 'Chat', name: 'Password mask', desc: 'Shows the part after /login (and /register) as ***** while you type it.',
-    opts: [{ k: 'cmds', t: 'text', l: 'Hide text after these commands (comma separated)' },
+  { id: 'mask', cat: 'Chat', name: 'Password mask', desc: 'Types ***** in the chat box instead of your password after /login and /register.',
+    opts: [{ k: 'style', t: 'select', l: 'Mask style', o: [['inline', 'Stars in the chat box'], ['cover', 'Cover box over the chat bar']] },
+           { k: 'cmds', t: 'text', l: 'Hide text after these commands (comma separated)' },
            { k: 'ch', t: 'select', l: 'Mask character', o: [['*', '*  asterisk'], ['\u2022', '\u2022  dot']] },
            { k: 'gui', t: 'select', l: 'Game GUI scale (for alignment)', o: [['auto', 'Auto'], ['1', 'Small (1)'], ['2', 'Normal (2)'], ['3', 'Large (3)'], ['4', 'Huge (4)']] }] }
 ];
@@ -232,7 +243,7 @@ function modPage(m) {
   }
   (m.opts || []).forEach(function (o) { box.appendChild(control(m, o)); });
   if (m.id === 'mask') {
-    box.appendChild(h('p', 'vx-note', 'Only what you see is hidden. The game still sends your real password to the server. If the cover does not line up with the chat box, pick the GUI scale you use in the game\u2019s Video Settings.'));
+    box.appendChild(h('p', 'vx-note', 'After /login you type as normal, but the game\u2019s own chat box shows * for each letter. The real password is only put back at the instant you press Enter, so the server still gets it. While typing the password, cursor keys are ignored (use Backspace to fix mistakes). Only what you see is hidden. \u201cCover box\u201d draws a black bar over the chat bar instead; use it if stars ever misbehave, and pick your GUI scale below so the bar lines up.'));
   }
   return box;
 }
@@ -366,6 +377,7 @@ function clearKeys() { document.querySelectorAll('#vx-m-keys .on').forEach(funct
 function inUI(t) { return t && t.closest && t.closest('#vx-win,#vx-hudbar'); }
 
 window.addEventListener('keydown', function (e) {
+  if (synth) return;
   if (e.code === 'ShiftRight') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) { if (mode === 'edit') setMode('menu'); else toggleMenu(); } return; }
   if (binding) {
     if (e.code !== 'Escape') { S.mods[openMod][binding] = e.code; save(); }
@@ -380,10 +392,12 @@ window.addEventListener('keydown', function (e) {
   var z = S.mods.zoom;
   if (z.on && e.code === z.key && !e.repeat) setZoom(1);
   var d = document.querySelector('#vx-m-keys [data-k="' + e.code + '"]'); if (d) d.classList.add('on');
-  maskKey(e);
+  if (maskKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); swallowed[e.code] = 1; return; }
 }, true);
 window.addEventListener('keyup', function (e) {
+  if (synth) return;
   if (e.code === 'ShiftRight') { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (swallowed[e.code]) { delete swallowed[e.code]; e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (e.code === S.mods.zoom.key) setZoom(0);
   if (mode) { e.stopImmediatePropagation(); return; }
   var d = document.querySelector('#vx-m-keys [data-k="' + e.code + '"]'); if (d) d.classList.remove('on');
@@ -505,7 +519,7 @@ function curParts() {
   if (p) latch = p; else if (kbOK) latch = null; else if (latch) p = latch;
   return p;
 }
-function resetLine() { kb = ''; rec = null; latch = null; kbOK = true; hpos = hist.length; hbuf = null; }
+function resetLine() { sec = null; kb = ''; rec = null; latch = null; kbOK = true; hpos = hist.length; hbuf = null; }
 function sameEntry(a, b) { return a && b && ((a.p && b.p && a.p.head === b.p.head && a.p.n === b.p.n) || (!a.p && !b.p && a.s === b.s)); }
 function sendLine() {
   var p = curParts(), e = p ? { p: { head: p.head, n: p.n }, s: null } : { p: null, s: kb };
@@ -524,19 +538,86 @@ function moveHist(d) {
   }
   latch = null; kbOK = true;
 }
+var sec = null;            // real characters typed after "/login " (inline mode only, kept until Enter/Esc)
+function pickTarget() {
+  for (var i = 0; i < keyTargets.length; i++) if (keyTargets[i].tagName === 'CANVAS') return keyTargets[i];
+  var cv = gf && gf.querySelector('canvas');
+  return keyTargets[0] || cv || window;
+}
+function fire(type, o) {
+  var ev = new KeyboardEvent(type, { key: o.key, code: o.code || '', keyCode: o.keyCode || 0, which: o.keyCode || 0, shiftKey: !!o.shiftKey, altKey: !!o.altKey, ctrlKey: !!o.ctrlKey, metaKey: !!o.metaKey, bubbles: true, cancelable: true, composed: true });
+  synth = true;
+  try { pickTarget().dispatchEvent(ev); } finally { synth = false; }
+}
+function tap(o) { fire('keydown', o); fire('keyup', o); }
+function hin() { return document.querySelector('[data-eagler-text-input]'); }
+/* the game takes typed letters from the hidden text field's beforeinput event (keys only carry key codes) */
+function typeIn(ch) {
+  var el = hin(); if (!el) return;
+  synth = true;
+  try { el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: ch, bubbles: true, cancelable: true, composed: true })); } finally { synth = false; }
+}
+function delIn() {
+  var el = hin(); if (!el) return;
+  synth = true;
+  try { el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', data: null, bubbles: true, cancelable: true, composed: true })); } finally { synth = false; }
+}
+function replaySecret() {
+  var n = sec.length, p = parseLine(kb, true), head = p ? p.head : '/';
+  var i;
+  for (i = 0; i < n; i++) delIn();
+  for (i = 0; i < n; i++) typeIn(sec[i]);
+  tap({ key: 'Enter', code: 'Enter', keyCode: 13 });
+  hist.push({ p: { head: head, n: n }, s: null }); if (hist.length > 100) hist.shift();
+  resetLine();
+}
+function secretKey(e) {
+  var c = e.code, altgr = e.getModifierState && e.getModifierState('AltGraph');
+  if (c === 'Enter' || c === 'NumpadEnter') { replaySecret(); return true; }
+  if (c === 'Escape') { resetLine(); return false; }
+  if (/^(Shift|Control|Alt|Meta|CapsLock)/.test(c)) return false;
+  if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (sec.length) sec.pop(); else { sec = null; kb = kb.slice(0, -1); }
+    return false;
+  }
+  if ((e.ctrlKey || e.metaKey) && !altgr) {
+    if (c === 'KeyV' && navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function (t) {
+        if (!sec) return;
+        t = String(t).replace(/[\r\n]+/g, '');
+        for (var i = 0; i < t.length && sec.length < 250; i++) { sec.push(t.charAt(i)); typeIn('*'); }
+      }).catch(function () {});
+    }
+    return true;
+  }
+  if (e.key && e.key.length === 1) {
+    if (sec.length >= 250) return true;
+    sec.push(e.key);
+    typeIn('*');
+    return true;
+  }
+  return true;                       // cursor keys, Tab, Home/End, Delete...: ignored so the stars and the real text stay in step
+}
 function maskKey(e) {
-  if (!S.mods.mask.on) return;
+  if (!S.mods.mask.on) return false;
   var locked = !!document.pointerLockElement;
-  if (locked) { if (e.key === '/') slashT = performance.now(); return; }
-  if (e.code === 'Enter' || e.code === 'NumpadEnter') { sendLine(); return; }
-  if (e.code === 'Escape') { var p0 = curParts(); if (p0) hold = { until: performance.now() + 300, p: p0 }; resetLine(); return; }
+  if (locked) { if (e.key === '/') slashT = performance.now(); return false; }
+  var inline = S.mods.mask.style !== 'cover';
+  if (inline && sec) return secretKey(e);
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') { sendLine(); return false; }
+  if (e.code === 'Escape') { var p0 = curParts(); if (p0) hold = { until: performance.now() + 300, p: p0 }; resetLine(); return false; }
   var altgr = e.getModifierState && e.getModifierState('AltGraph');
-  if ((e.ctrlKey || e.metaKey) && !altgr) { if (e.code !== 'ControlLeft' && e.code !== 'ControlRight') kbOK = false; return; }
-  if (e.key === 'Backspace') { if (kb.length) kb = kb.slice(0, -1); else if (rec && rec.n > 0) rec.n--; return; }
-  if (e.code === 'ArrowUp') { moveHist(-1); return; }
-  if (e.code === 'ArrowDown') { moveHist(1); return; }
-  if (e.key && e.key.length === 1) { kb += e.key; if (kb.length > 400) kb = kb.slice(-400); return; }
+  if ((e.ctrlKey || e.metaKey) && !altgr) { if (e.code !== 'ControlLeft' && e.code !== 'ControlRight') kbOK = false; return false; }
+  if (e.key === 'Backspace') { if (kb.length) kb = kb.slice(0, -1); else if (rec && rec.n > 0) rec.n--; return false; }
+  if (e.code === 'ArrowUp') { moveHist(-1); return false; }
+  if (e.code === 'ArrowDown') { moveHist(1); return false; }
+  if (e.key && e.key.length === 1) {
+    kb += e.key; if (kb.length > 400) kb = kb.slice(-400);
+    if (inline && !rec && kbOK) { var p = parseLine(kb, true); if (p && p.n === 0) sec = []; }
+    return false;
+  }
   if (/^(Arrow|Home|End|Delete|Tab|Insert|Page)/.test(e.code)) kbOK = false;
+  return false;
 }
 document.addEventListener('pointerlockchange', function () {
   if (document.pointerLockElement) { lockSeen = true; resetLine(); }
@@ -556,6 +637,7 @@ function maskTick() {
   if (S.mods.mask.on && !document.pointerLockElement && !mode) {
     p = curParts();
     if (!p && hold && performance.now() < hold.until) p = hold.p;
+    if (S.mods.mask.style !== 'cover' && !rec) p = null;      // inline mode: the game shows the stars itself; the cover only hides an Up-arrow recalled line
   }
   if (p) {
     lastParts = p;
@@ -580,6 +662,7 @@ window.addEventListener('paste', function (e) {
   if (!S.mods.mask.on || document.pointerLockElement) return;
   try { var t = (e.clipboardData && e.clipboardData.getData('text')) || ''; if (t) { kb += t.replace(/[\r\n]+/g, ''); kbOK = false; } } catch (x) {}
 }, true);
+window.__vxResetLine = resetLine;
 window.__vxMaskDebug = function () { return { kb: kb.length, rec: !!rec, latch: !!latch, lockSeen: lockSeen, hist: hist.length }; };
 
 /* ------------------------------------------------------------------ first start */

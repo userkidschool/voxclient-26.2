@@ -1,4 +1,4 @@
-# Vox Client 2
+# Vox Client v1
 
 Made by poke (credits to Claude). A fork of the official Eaglercraft 26.2 (by o_xer) with a mods menu and a faster start.
 
@@ -15,7 +15,7 @@ Made by poke (credits to Claude). A fork of the official Eaglercraft 26.2 (by o_
 HUD: FPS, CPS, Keystrokes, Clock, Session timer, Network. Visual: Zoom, Color filters. Performance: Render scale. Chat: Password mask.
 "Edit HUD layout" lets you drag the boxes (they snap to edges and the center). The HUD shows once you are in a world; turn on "Show HUD on menu screens" in Settings to see it everywhere.
 
-**Password mask** - while you type `/login ...` (also `/register`, `/l`, `/reg`, `/changepassword`, `/cp`, `/unregister`) the chat box shows `*****` after the command. Turn it on or off in Right Shift > Chat > Password mask. The list of commands is editable there.
+**Password mask** - after `/login ` (also `/register`, `/l`, `/reg`, `/changepassword`, `/cp`, `/unregister`) the game's own chat box shows `*` for every letter you type. The real text is put back only when you press Enter, so the server still gets your password. Turn it on or off in Right Shift > Chat > Password mask, where the command list is editable. If an Up-arrow recalled line contains a password, a cover bar hides it. A second style, "Cover box", draws a bar over the chat bar instead.
 
 ## Hosting
 Needs a web server (GitHub Pages works). Opening `index.html` by double click will not work because the game files are loaded with `fetch`.
