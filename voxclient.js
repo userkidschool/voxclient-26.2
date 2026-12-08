@@ -26,12 +26,13 @@ var DEF = {
     clock: { on: 0, x: 92, y: 1,  h24: 1, sec: 0 },
     timer: { on: 0, x: 92, y: 8 },
     net:   { on: 0, x: 1,  y: 15, bw: 1 },
-    zoom:  { on: 1, key: 'Backquote', amt: 250 },
+    zoom:  { on: 1, key: 'Backquote', amt: 250, sharp: 1 },
+    fb:    { on: 0, lvl: 55 },
     filt:  { on: 0, sat: 100, con: 100, bri: 100 },
     mask:  { on: 1, style: 'inline', cmds: 'login,l,register,reg,changepassword,cp,unregister', ch: '*', gui: 'auto' },
     rscale:{ on: 1 }
   },
-  ui: { scale: 100, op: 35, blur: 0, style: 'dark', acc: '#7fe3ff', menus: 0 }
+  ui: { scale: 100, op: 35, blur: 0, style: 'glass', acc: '#7fe3ff', menus: 0 }
 };
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 function merge(dst, src) {
@@ -74,8 +75,10 @@ var MODS = [
     opts: [{ t: 'button', l: 'Restart timer', fn: function () { t0 = Date.now(); } }] },
   { id: 'net', cat: 'HUD', name: 'Network', hud: 1, desc: 'Packets and data per second. Counts new server connections, so enable it before you join.',
     opts: [{ k: 'bw', t: 'toggle', l: 'Show data rate' }] },
-  { id: 'zoom', cat: 'Visual', name: 'Zoom', desc: 'Hold a key to zoom in.',
-    opts: [{ k: 'key', t: 'key', l: 'Zoom key' }, { k: 'amt', t: 'range', l: 'Zoom amount', min: 120, max: 500, u: '%' }] },
+  { id: 'zoom', cat: 'Visual', name: 'Zoom', desc: 'Hold a key to zoom. Scroll the mouse wheel while zooming to zoom more or less. Never zooms while chat or a menu is open.',
+    opts: [{ k: 'key', t: 'key', l: 'Zoom key' }, { k: 'amt', t: 'range', l: 'Start zoom', min: 120, max: 500, u: '%' }, { k: 'sharp', t: 'toggle', l: 'Crisp pixels while zoomed' }] },
+  { id: 'fb', cat: 'Visual', name: 'Fullbright', desc: 'Lifts dark areas so caves and night are easy to see. Turn it off for the normal look.',
+    opts: [{ k: 'lvl', t: 'range', l: 'Strength', min: 10, max: 100, u: '%' }] },
   { id: 'filt', cat: 'Visual', name: 'Color filters', desc: 'Saturation, contrast and brightness. Uses the graphics card, turn off if FPS drops.',
     opts: [{ k: 'sat', t: 'range', l: 'Saturation', min: 0, max: 200, u: '%' }, { k: 'con', t: 'range', l: 'Contrast', min: 80, max: 150, u: '%' }, { k: 'bri', t: 'range', l: 'Brightness', min: 60, max: 140, u: '%' }] },
   { id: 'rscale', cat: 'Performance', name: 'Render scale', noToggle: 1, desc: 'Draw the game at a lower resolution for more FPS. Needs a reload.' },
@@ -92,6 +95,7 @@ MODS.forEach(function (m) { byId[m.id] = m; });
 var body = document.body, gf = $('game_frame');
 body.insertAdjacentHTML('beforeend',
 '<div class="vx" id="vx-root">' +
+'<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="vx-fb" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR id="vx-fbr" type="gamma" amplitude="1" exponent="0.7"/><feFuncG id="vx-fbg" type="gamma" amplitude="1" exponent="0.7"/><feFuncB id="vx-fbb" type="gamma" amplitude="1" exponent="0.7"/></feComponentTransfer></filter></svg>' +
 '<div class="vx-mod" id="vx-m-fps" data-id="fps"><span id="vx-fps">0</span> FPS<small id="vx-ft"></small></div>' +
 '<div class="vx-mod" id="vx-m-cps" data-id="cps"><span id="vx-cl">0</span><span id="vx-crw"> | <span id="vx-cr">0</span></span> CPS</div>' +
 '<div class="vx-mod" id="vx-m-net" data-id="net">pkts --</div>' +
@@ -335,8 +339,9 @@ function apply() {
   r.setProperty('--vx-scale', S.ui.scale / 100);
   r.setProperty('--vx-blur', S.ui.blur + 'px');
   r.setProperty('--vx-acc', S.ui.acc);
-  r.setProperty('--vx-bg', S.ui.style === 'glass' ? 'rgba(255,255,255,' + (a * .5) + ')' : 'rgba(0,0,0,' + a + ')');
-  r.setProperty('--vx-bd', S.ui.style === 'glass' ? '.3' : '.08');
+  r.setProperty('--vx-bg', S.ui.style === 'glass' ? 'linear-gradient(135deg,rgba(255,255,255,' + (.10 + a * .45) + '),rgba(255,255,255,' + (.03 + a * .12) + '))' : 'rgba(0,0,0,' + a + ')');
+  r.setProperty('--vx-bd', S.ui.style === 'glass' ? '.34' : '.08');
+  body.classList.toggle('vx-glass', S.ui.style === 'glass');
   body.classList.toggle('vx-blur', S.ui.blur > 0);
   body.classList.toggle('vx-nohud', !(inWorld || S.ui.menus || mode === 'edit'));
   ['fps', 'cps', 'keys', 'clock', 'timer', 'net'].forEach(function (id) {
@@ -349,7 +354,12 @@ function apply() {
   var k = $('vx-m-keys');
   k.classList.toggle('no-mouse', !S.mods.keys.mouse); k.classList.toggle('no-space', !S.mods.keys.space);
   if (gf) {
-    var f = [], F = S.mods.filt;
+    var f = [], F = S.mods.filt, B = S.mods.fb;
+    if (B.on) {
+      var ex = (1 - B.lvl / 100 * 0.62).toFixed(3);
+      ['vx-fbr', 'vx-fbg', 'vx-fbb'].forEach(function (id) { $(id).setAttribute('exponent', ex); });
+      f.push('url(#vx-fb)');
+    }
     if (F.on) {
       if (F.sat !== 100) f.push('saturate(' + F.sat / 100 + ')');
       if (F.con !== 100) f.push('contrast(' + F.con / 100 + ')');
@@ -368,11 +378,23 @@ function preset(p) {
 }
 
 /* ------------------------------------------------------------------ zoom / keys / clicks */
+var zoomOn = false, zoomLive = 250;
+function canZoom() { return !(lockSeen && !document.pointerLockElement) && !mode; }   // not while chat or a menu has the mouse
 function setZoom(on) {
   if (!gf) return;
-  gf.style.transition = 'transform .1s';
-  gf.style.transform = on ? 'scale(' + S.mods.zoom.amt / 100 + ')' : '';
+  zoomOn = !!on;
+  if (on) zoomLive = S.mods.zoom.amt;
+  gf.style.transition = on ? 'transform .08s' : 'transform .12s';
+  gf.style.transform = on ? 'scale(' + zoomLive / 100 + ')' : '';
+  var cv = gf.querySelector('canvas');
+  if (cv) cv.style.imageRendering = (on && S.mods.zoom.sharp) ? 'pixelated' : '';
 }
+window.addEventListener('wheel', function (e) {
+  if (!zoomOn) return;
+  zoomLive = Math.max(110, Math.min(900, zoomLive * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+  gf.style.transform = 'scale(' + (zoomLive / 100).toFixed(3) + ')';
+  e.preventDefault(); e.stopImmediatePropagation();         // do not scroll the hotbar while zooming
+}, { capture: true, passive: false });
 function clearKeys() { document.querySelectorAll('#vx-m-keys .on').forEach(function (d) { d.classList.remove('on'); }); }
 function inUI(t) { return t && t.closest && t.closest('#vx-win,#vx-hudbar'); }
 
@@ -390,9 +412,9 @@ window.addEventListener('keydown', function (e) {
     return;
   }
   var z = S.mods.zoom;
-  if (z.on && e.code === z.key && !e.repeat) setZoom(1);
+  if (z.on && e.code === z.key && !e.repeat && canZoom()) setZoom(1);
   var d = document.querySelector('#vx-m-keys [data-k="' + e.code + '"]'); if (d) d.classList.add('on');
-  if (maskKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); swallowed[e.code] = 1; return; }
+  if (admTrack(e) || maskKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); swallowed[e.code] = 1; return; }
 }, true);
 window.addEventListener('keyup', function (e) {
   if (synth) return;
@@ -490,6 +512,7 @@ var frames = 0, last = performance.now(), ps = 0, pr = 0, psb = 0, prb = 0;
 
 document.addEventListener('pointerlockchange', function () {
   if (document.pointerLockElement && !inWorld) { inWorld = true; apply(); }
+  if (!document.pointerLockElement && zoomOn) setZoom(0);
 });
 
 /* ------------------------------------------------------------------ /login password mask
@@ -538,6 +561,22 @@ function moveHist(d) {
   }
   latch = null; kbOK = true;
 }
+/* typing /voxadmin in chat and pressing Enter opens the admin window (the Enter is swallowed, chat is closed with Escape) */
+var ab = '', aSlash = 0;
+function admTrack(e) {
+  if (document.pointerLockElement) { if (e.key === '/') aSlash = performance.now(); return false; }
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    var hit = ab.trim().toLowerCase() === '/voxadmin'; ab = '';
+    if (hit && window.__vxAdmin) { tap({ key: 'Escape', code: 'Escape', keyCode: 27 }); window.__vxAdmin(); return true; }
+    return false;
+  }
+  if (e.code === 'Escape') { ab = ''; return false; }
+  if ((e.ctrlKey || e.metaKey) && !(e.getModifierState && e.getModifierState('AltGraph'))) return false;
+  if (e.key === 'Backspace') { ab = ab.slice(0, -1); return false; }
+  if (e.key && e.key.length === 1) { ab += e.key; if (ab.length > 40) ab = ab.slice(-40); }
+  return false;
+}
+document.addEventListener('pointerlockchange', function () { var s = performance.now() - aSlash < 800; ab = (!document.pointerLockElement && s) ? '/' : ''; });
 var sec = null;            // real characters typed after "/login " (inline mode only, kept until Enter/Esc)
 function pickTarget() {
   for (var i = 0; i < keyTargets.length; i++) if (keyTargets[i].tagName === 'CANVAS') return keyTargets[i];
@@ -681,14 +720,19 @@ window.__vxCfg = function () { return S; };
 /* ===== Vox Client: profile pill, account switcher, background picker ===== */
 (function () {
 try {
-var BG = [['blackhole', 'Black Hole'], ['aurora', 'Aurora'], ['synthwave', 'Synthwave'], ['nebula', 'Nebula'], ['ocean', 'Deep Sea']];
+var BG0 = [['blackhole', 'Black Hole'], ['aurora', 'Aurora'], ['synthwave', 'Synthwave'], ['nebula', 'Nebula'], ['ocean', 'Deep Sea']];
+var CK = 'vx-custom-bgs';
+function customList() { try { return JSON.parse(localStorage.getItem(CK) || '[]'); } catch (e) { return []; } }
+function setCustomList(l) { try { localStorage.setItem(CK, JSON.stringify(l)); } catch (e) {} }
+function bgList() { return BG0.concat(customList().map(function (c) { return [c.id, c.name, c.thumb]; })); }
+var BG = bgList();
 var PKEY = '_eaglercraftX.p', AK = 'vx-accts', BK = 'vx-bg';
 function $(i) { return document.getElementById(i); }
 function lget(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lset(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function ldel(k) { try { localStorage.removeItem(k); } catch (e) {} }
 var bgId = lget(BK); if (!BG.some(function (b) { return b[0] === bgId; })) bgId = 'blackhole';
-document.documentElement.style.setProperty('--vx-ls', 'url(backgrounds/' + bgId + '.jpg)');
+(function () { var b = BG.filter(function (x) { return x[0] === bgId; })[0]; document.documentElement.style.setProperty('--vx-ls', b && b[2] ? 'url(' + b[2] + ')' : 'url(backgrounds/' + bgId + '.jpg)'); })();
 
 /* ---------- accounts ---------- */
 var A = null; try { A = JSON.parse(lget(AK) || 'null'); } catch (e) {}
@@ -724,7 +768,7 @@ function parseName(v) {
 }
 function snapshot() {
   var c = cur(), v = lget(PKEY);
-  if (v !== c.snap) { c.snap = v; saveA(); parseName(v).then(function (n) { if (n && n !== c.name) { c.name = n; saveA(); render(); } }); }
+  if (v !== c.snap) { c.snap = v; saveA(); parseName(v).then(function (n) { if (n && n !== c.name) { c.name = n; saveA(); render(); try { window.dispatchEvent(new Event('vx-name')); } catch (e) {} } }); }
 }
 var STEVE = ['bbbbbbbb', 'bbbbbbbb', 'bssssssb', 'ssssssss', 'sweessews', 'ssssssss', 'sssmmsss', 'sssmmsss'];
 var SC = { b: '#4a3321', s: '#c58c68', w: '#ffffff', e: '#4b3fb8', m: '#8a5a3c' };
@@ -748,7 +792,11 @@ document.body.insertAdjacentHTML('beforeend',
 '<label>Skin picture for the head icon (optional PNG)</label><div class="pv"><img id="vx-newhead" alt=""><input type="file" id="vx-newskin" accept="image/png"></div>' +
 '<div class="vx-foot"><span id="vx-addmsg"></span><button class="vx-btn2" id="vx-addcancel" type="button">Cancel</button><button class="vx-btn2 main" id="vx-addok" type="button">Add and switch</button></div></div></div>' +
 '<div class="vx-overlay" id="vx-bgbox"><div class="vx-box"><h3>Backgrounds</h3><p>The title screen background slowly turns around you. Pick one and the page reloads with it.</p>' +
-'<div id="vx-bggrid"></div><div class="vx-foot"><span id="vx-bgmsg"></span><button class="vx-btn2" id="vx-bgclose" type="button">Close</button><button class="vx-btn2 main" id="vx-bgapply" type="button">Apply and reload</button></div></div></div>');
+'<div id="vx-bggrid"></div>' +
+'<div class="vx-up"><input type="text" id="vx-upname" maxlength="24" placeholder="Name (for example Classic 1.12.2)" autocomplete="off" spellcheck="false"><button class="vx-btn2" id="vx-uppic" type="button">Upload picture</button><button class="vx-btn2" id="vx-uppano" type="button">Upload panorama (6 files)</button>' +
+'<input type="file" id="vx-fpic" accept="image/*" hidden><input type="file" id="vx-fpano" accept="image/png" multiple hidden></div>' +
+'<p class="vx-upnote" id="vx-upnote">Picture: any image, it is wrapped around you like the default ones. Panorama: pick all six files panorama_0.png to panorama_5.png from the Minecraft version you want (for example 1.12.2 or 26.3), found in assets/minecraft/textures/gui/title/background of that version.</p>' +
+'<div class="vx-foot"><span id="vx-bgmsg"></span><button class="vx-btn2" id="vx-bgclose" type="button">Close</button><button class="vx-btn2 main" id="vx-bgapply" type="button">Apply and reload</button></div></div></div>');
 
 var pill = $('vx-pill');
 ['mousedown', 'mouseup', 'click', 'wheel', 'contextmenu', 'pointerdown', 'pointerup', 'keydown', 'keyup', 'keypress'].forEach(function (t) {
@@ -789,17 +837,277 @@ $('vx-hudbtn').onclick = function () { pill.classList.remove('open'); if (window
 /* ---------- backgrounds (each one is a ready-made game asset file, picked at load time) ---------- */
 var chosen = bgId;
 function renderBG() {
+  BG = bgList();
   var g = $('vx-bggrid'); g.innerHTML = '';
   BG.forEach(function (b, i) {
-    var d = document.createElement('div'); d.className = 'vx-card' + (b[0] === chosen ? ' sel' : ''); d.style.backgroundImage = 'url(backgrounds/' + b[0] + '.jpg)'; d.style.animationDelay = (i * 60) + 'ms';
+    var d = document.createElement('div'); d.className = 'vx-card' + (b[0] === chosen ? ' sel' : '');
+    d.style.backgroundImage = b[2] ? 'url(' + b[2] + ')' : 'url(backgrounds/' + b[0] + '.jpg)'; d.style.animationDelay = (i * 60) + 'ms';
     var s = document.createElement('span'); s.textContent = b[1]; d.appendChild(s);
+    if (b[2]) {
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'vx-del'; x.textContent = '\u00d7'; x.title = 'Delete this background';
+      x.onclick = function (e) { e.stopPropagation(); delCustom(b[0]); }; d.appendChild(x);
+    }
     d.onclick = function () { chosen = b[0]; $('vx-bgmsg').textContent = b[0] === bgId ? '' : 'Press Apply and reload to switch'; renderBG(); }; g.appendChild(d);
   });
 }
-$('vx-bgbtn').onclick = function () { pill.classList.remove('open'); chosen = bgId; $('vx-bgmsg').textContent = ''; renderBG(); $('vx-bgbox').classList.add('show'); };
+function delCustom(id) {
+  setCustomList(customList().filter(function (c) { return c.id !== id; }));
+  try { caches.open('vx-custom').then(function (c) { c.delete('/vx-custom/' + id + '.epk'); }); } catch (e) {}
+  if (bgId === id) { lset(BK, 'blackhole'); bgId = 'blackhole'; }
+  if (chosen === id) chosen = bgId;
+  renderBG();
+}
+/* ---------- upload your own background: rebuild the game asset file once in the browser, keep it in Cache Storage ---------- */
+var CRCT = (function () { var t = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u) { var c = 0xFFFFFFFF; for (var i = 0; i < u.length; i++) c = CRCT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function gzStream(u8, kind) { var ds = new (kind === 'd' ? DecompressionStream : CompressionStream)('gzip'), w = ds.writable.getWriter(); w.write(u8); w.close(); return new Response(ds.readable).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }
+function u32b(n) { return new Uint8Array([n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255]); }
+function rd32(a, p) { return ((a[p] << 24) | (a[p + 1] << 16) | (a[p + 2] << 8) | a[p + 3]) >>> 0; }
+function catU8(list) { var n = 0; list.forEach(function (a) { n += a.length; }); var o = new Uint8Array(n), p = 0; list.forEach(function (a) { o.set(a, p); p += a.length; }); return o; }
+function epkReplace(raw, files) {
+  var g0 = -1; for (var i = 0; i < 400 && i < raw.length - 2; i++) if (raw[i] === 0x1f && raw[i + 1] === 0x8b && raw[i + 2] === 8) { g0 = i; break; }
+  if (g0 < 0) return Promise.reject(new Error('not an EPK file'));
+  return gzStream(raw.subarray(g0, raw.length - 8), 'd').then(function (dec) {
+    var out = [], p = 0, td = new TextDecoder(), te = new TextEncoder();
+    while (p < dec.length) {
+      var st = p, tag = td.decode(dec.subarray(p, p + 4)); p += 4;
+      if (tag === 'HEAD') { p += 1 + dec[p]; p += 4 + rd32(dec, p); if (dec[p] === 62) p++; out.push(dec.subarray(st, p)); }
+      else if (tag === 'FILE') {
+        var nl = dec[p], name = td.decode(dec.subarray(p + 1, p + 1 + nl)); p += 1 + nl; var ln = rd32(dec, p); p += 4 + ln; if (dec[p] === 62) p++;
+        if (files[name]) { var nb = te.encode(name), d = files[name]; out.push(catU8([te.encode('FILE'), new Uint8Array([nb.length]), nb, u32b(d.length + 5), u32b(crc32(d)), d, new Uint8Array([58, 62])])); }
+        else out.push(dec.subarray(st, p));
+      } else { out.push(dec.subarray(st)); p = dec.length; }
+    }
+    return gzStream(catU8(out), 'c');
+  }).then(function (comp) { return catU8([raw.subarray(0, g0), comp, raw.subarray(raw.length - 8)]); });
+}
+function canvasPng(c) { return new Promise(function (res) { c.toBlob(function (b) { b.arrayBuffer().then(function (ab) { res(new Uint8Array(ab)); }); }, 'image/png'); }); }
+function facesFromImage(img) {
+  var c = document.createElement('canvas'); c.width = 2048; c.height = 512; var x = c.getContext('2d', { willReadFrequently: true });
+  var r = Math.max(1024 / img.width, 512 / img.height), w = img.width * r, h = img.height * r, ox = (1024 - w) / 2, oy = (512 - h) / 2;
+  x.save(); x.beginPath(); x.rect(0, 0, 1024, 512); x.clip(); x.drawImage(img, ox, oy, w, h); x.restore();
+  x.save(); x.beginPath(); x.rect(1024, 0, 1024, 512); x.clip(); x.translate(2048, 0); x.scale(-1, 1); x.drawImage(img, ox, oy, w, h); x.restore();
+  function avg(y0) { var d = x.getImageData(0, y0, 1024, 8).data, R = 0, G = 0, B = 0, n = d.length / 4; for (var i = 0; i < d.length; i += 4) { R += d[i]; G += d[i + 1]; B += d[i + 2]; } return 'rgb(' + Math.round(R / n) + ',' + Math.round(G / n) + ',' + Math.round(B / n) + ')'; }
+  var jobs = [];
+  for (var i = 0; i < 4; i++) { var f = document.createElement('canvas'); f.width = f.height = 512; f.getContext('2d').drawImage(c, i * 512, 0, 512, 512, 0, 0, 512, 512); jobs.push(canvasPng(f)); }
+  [avg(0), avg(504)].forEach(function (col) { var f = document.createElement('canvas'); f.width = f.height = 512; var fx = f.getContext('2d'); fx.fillStyle = col; fx.fillRect(0, 0, 512, 512); jobs.push(canvasPng(f)); });
+  var t = document.createElement('canvas'); t.width = 320; t.height = 160; t.getContext('2d').drawImage(c, 0, 0, 1024, 512, 0, 0, 320, 160);
+  return Promise.all(jobs).then(function (faces) { return { faces: faces, thumb: t.toDataURL('image/jpeg', 0.8) }; });
+}
+function loadImg(file) { return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { rej(new Error('That file is not a picture')); }; im.src = URL.createObjectURL(file); }); }
+function baseAssets() {
+  var url = window.__vxBaseAssetsURL; if (!url) return Promise.reject(new Error('Game files are not ready, reload the page'));
+  return (window.caches ? caches.match(url) : Promise.resolve(null)).then(function (hit) { return hit || fetch(url); })
+    .then(function (r) { if (!r.ok) throw new Error('Could not read the game files'); return r.arrayBuffer(); }).then(function (b) { return new Uint8Array(b); });
+}
+function upNote(t, bad) { var n = $('vx-upnote'); n.textContent = t; n.style.color = bad ? '#ffb4b4' : ''; }
+function saveCustom(name, faces, thumb) {
+  var files = {}; for (var i = 0; i < 6; i++) files['assets/minecraft/textures/gui/title/background/panorama_' + i + '.png'] = faces[i];
+  upNote('Building your background...');
+  return baseAssets().then(function (raw) { return epkReplace(raw, files); }).then(function (bytes) {
+    var id = 'custom-' + Date.now().toString(36), list = customList();
+    if (list.length >= 6) throw new Error('You can keep up to 6 own backgrounds. Delete one first.');
+    return caches.open('vx-custom').then(function (c) { return c.put('/vx-custom/' + id + '.epk', new Response(bytes)); }).then(function () {
+      list.push({ id: id, name: name, size: bytes.length, thumb: thumb }); setCustomList(list);
+      chosen = id; renderBG(); $('vx-bgmsg').textContent = 'Press Apply and reload to switch'; upNote('Done. Press Apply and reload.');
+    });
+  });
+}
+function upName(def) { var n = $('vx-upname').value.trim(); return n || def; }
+$('vx-uppic').onclick = function () { $('vx-fpic').value = ''; $('vx-fpic').click(); };
+$('vx-fpic').onchange = function () {
+  var f = this.files && this.files[0]; if (!f) return;
+  upNote('Reading picture...');
+  loadImg(f).then(facesFromImage).then(function (r) { return saveCustom(upName('My background'), r.faces, r.thumb); }).catch(function (e) { upNote(String(e.message || e), true); });
+};
+$('vx-uppano').onclick = function () { $('vx-fpano').value = ''; $('vx-fpano').click(); };
+$('vx-fpano').onchange = function () {
+  var fl = Array.prototype.slice.call(this.files || []), by = {};
+  fl.forEach(function (f) { var m = /panorama_(\d)/i.exec(f.name); if (m) by[m[1]] = f; });
+  for (var i = 0; i < 6; i++) if (!by[i]) { upNote('Pick all six files: panorama_0.png to panorama_5.png (missing panorama_' + i + ').', true); return; }
+  upNote('Reading panorama...');
+  var jobs = []; for (var k = 0; k < 6; k++) jobs.push(by[k].arrayBuffer().then(function (b) { return new Uint8Array(b); }));
+  Promise.all(jobs).then(function (faces) {
+    var t = document.createElement('canvas'); t.width = 320; t.height = 160; var tx = t.getContext('2d');
+    return Promise.all([0, 1, 2, 3].map(function (i) { return loadImg(by[i]); })).then(function (ims) {
+      ims.forEach(function (im, i) { tx.drawImage(im, 0, 0, im.width, im.height, i * 80, 0, 80, 160); });
+      return saveCustom(upName('Classic'), faces, t.toDataURL('image/jpeg', 0.8));
+    });
+  }).catch(function (e) { upNote(String(e.message || e), true); });
+};
+$('vx-bgbtn').onclick = function () { pill.classList.remove('open'); chosen = bgId; $('vx-bgmsg').textContent = ''; upNote('Picture: any image, it is wrapped around you like the default ones. Panorama: pick all six files panorama_0.png to panorama_5.png from the Minecraft version you want (for example 1.12.2 or 26.3).'); renderBG(); $('vx-bgbox').classList.add('show'); };
 $('vx-bgclose').onclick = function () { $('vx-bgbox').classList.remove('show'); };
 $('vx-bgapply').onclick = function () { if (chosen === bgId) { $('vx-bgbox').classList.remove('show'); return; } lset(BK, chosen); location.reload(); };
 ['vx-addbox', 'vx-bgbox'].forEach(function (id) { $(id).addEventListener('mousedown', function (e) { if (e.target === $(id)) $(id).classList.remove('show'); }); });
+
+
+/* ---------- bans and /voxadmin ----------
+   Two kinds of ban, both read from banned.json (next to index.html):
+     "banned":   usernames that may not use this client
+     "unbanned": ban IDs that have been released
+   When a banned username is seen, this browser is marked with a ban ID in four places (cookie, localStorage,
+   IndexedDB, Cache Storage). Every load checks all four, so changing the username does not help. Clearing all site
+   data, a private window, another browser or a copy of the site hosted elsewhere gets around it: this runs in the page.
+   The admin PIN is never stored: only a salted, slow (PBKDF2) hash of it is. */
+var ADMIN_SALT = 'f7f2b8ca605e59da89cc5907ec212e27';
+var ADMIN_ITER = 600000;
+var ADMIN_HASH = '4abbf1b0ea0d0e2f759e5f834b33742983c53ea44b075330b3572de5eb8f28b1';
+var LB = 'vx-localbans', LU = 'vx-localunban', BF = 'vx-banned';
+var fileBans = [], fileUnban = [], banLoaded = false, banShown = false, flagId = null;
+function jl(k) { try { var v = JSON.parse(lget(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function uniq(list) { var m = {}, out = []; list.forEach(function (n) { var k = String(n).toLowerCase(); if (k && !m[k]) { m[k] = 1; out.push(String(n)); } }); return out; }
+function allBans() { return uniq(fileBans.concat(jl(LB))); }
+function allUnban() { return uniq(fileUnban.concat(jl(LU))); }
+function isBanned(name) { if (!name) return false; var k = String(name).toLowerCase(); return allBans().some(function (n) { return n.toLowerCase() === k; }); }
+/* the ban mark: cookie + localStorage + IndexedDB + Cache Storage */
+function cGet() { var m = document.cookie.match(/(?:^|; )vx_banned=([^;]+)/); return m ? decodeURIComponent(m[1]) : null; }
+function idb(fn) {
+  return new Promise(function (res) {
+    try {
+      var rq = indexedDB.open('vx-ban', 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore('s'); };
+      rq.onerror = function () { res(null); };
+      rq.onsuccess = function () { var db = rq.result; fn(db.transaction('s', 'readwrite').objectStore('s'), function (v) { try { db.close(); } catch (e) {} res(v); }); };
+    } catch (e) { res(null); }
+  });
+}
+function readFlag() {
+  var id = cGet() || lget(BF); if (id) return Promise.resolve(id);
+  return idb(function (st, done) { var g = st.get('b'); g.onsuccess = function () { done(g.result || null); }; g.onerror = function () { done(null); }; }).then(function (v) {
+    if (v) return v;
+    if (!window.caches) return null;
+    return caches.open('vx-ban').then(function (c) { return c.match('/vx-ban/flag'); }).then(function (r) { return r ? r.text() : null; }).catch(function () { return null; });
+  });
+}
+function writeFlag(id) {
+  try { document.cookie = 'vx_banned=' + encodeURIComponent(id) + '; max-age=315360000; path=/; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); } catch (e) {}
+  lset(BF, id);
+  idb(function (st, done) { var q = st.put(id, 'b'); q.onsuccess = function () { done(true); }; q.onerror = function () { done(false); }; });
+  try { if (window.caches) caches.open('vx-ban').then(function (c) { return c.put('/vx-ban/flag', new Response(id)); }); } catch (e) {}
+}
+function clearFlag() {
+  try { document.cookie = 'vx_banned=; max-age=0; path=/'; } catch (e) {}
+  ldel(BF);
+  idb(function (st, done) { var q = st.delete('b'); q.onsuccess = function () { done(true); }; q.onerror = function () { done(false); }; });
+  try { if (window.caches) caches.delete('vx-ban'); } catch (e) {}
+}
+function newBanId() { var a = new Uint8Array(5); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (_, i) { a[i] = Math.random() * 256; }); var s = ''; for (var i = 0; i < 5; i++) s += ('0' + a[i].toString(16)).slice(-2); return s.toUpperCase().slice(0, 8); }
+function blockGame() {
+  try {
+    var f0 = window.fetch;
+    window.fetch = function (u) { if (String(u && u.url || u).indexOf('banned.json') >= 0) return f0.apply(this, arguments); return Promise.reject(new Error('banned')); };
+    window.XMLHttpRequest = function () { throw new Error('banned'); };
+  } catch (e) {}
+}
+function showBan(name, id) {
+  if (banShown) { var q = document.querySelector('#vx-ban p'); if (q && id) q.textContent = (name ? 'Username: ' + name + '   ' : '') + 'Ban ID: ' + id; return; }
+  banShown = true;
+  function put() {
+    var d = document.getElementById('vx-ban');
+    if (!d) {
+      d = document.createElement('div'); d.id = 'vx-ban';
+      d.innerHTML = '<div><h1>You are banned from Vox Client</h1><p></p><small>If you think this is a mistake, send the owner your Ban ID.</small></div>';
+      document.body.appendChild(d);
+    }
+    d.querySelector('p').textContent = (name ? 'Username: ' + name + '   ' : '') + 'Ban ID: ' + (id || flagId || '');
+    var g = $('game_frame'); if (g) g.style.display = 'none';
+    var ls = $('loading_screen'); if (ls) ls.style.display = 'none';
+  }
+  put();
+  try { new MutationObserver(put).observe(document.body, { childList: true }); } catch (e) {}
+  try { document.querySelectorAll('audio,video').forEach(function (m) { m.pause(); m.muted = true; }); } catch (e) {}
+}
+function applyBan(name) {
+  if (!flagId) { flagId = newBanId(); }
+  writeFlag(flagId); showBan(name, flagId);
+}
+function checkBan() {
+  if (!banLoaded) return;
+  if (flagId && allUnban().some(function (u) { return u.toUpperCase() === flagId.toUpperCase(); })) { clearFlag(); flagId = null; location.reload(); return; }
+  var n = cur().name;
+  if (flagId) { writeFlag(flagId); showBan(null, flagId); }
+  else if (isBanned(n)) applyBan(n);
+}
+function loadBans() {
+  try {
+    fetch('banned.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) {
+      fileBans = Array.isArray(j.banned) ? j.banned.map(String) : []; fileUnban = Array.isArray(j.unbanned) ? j.unbanned.map(String) : [];
+      banLoaded = true; checkBan();
+    }).catch(function () { banLoaded = true; checkBan(); });   // if the list cannot be read the client keeps working
+  } catch (e) { banLoaded = true; }
+}
+/* marked browsers are blocked straight away, before the game starts */
+(function () {
+  var id = cGet() || lget(BF);
+  if (id) { flagId = id; blockGame(); showBan(null, id); }
+  readFlag().then(function (v) { if (v && !flagId) { flagId = v; blockGame(); showBan(null, v); } });
+})();
+function hex(u) { var s = ''; for (var i = 0; i < u.length; i++) s += ('0' + u[i].toString(16)).slice(-2); return s; }
+function unhex(h) { var u = new Uint8Array(h.length / 2); for (var i = 0; i < u.length; i++) u[i] = parseInt(h.substr(i * 2, 2), 16); return u; }
+function checkPin(pin) {
+  if (!(window.crypto && crypto.subtle)) return Promise.resolve(false);
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']).then(function (k) {
+    return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unhex(ADMIN_SALT), iterations: ADMIN_ITER }, k, 256);
+  }).then(function (bits) { return hex(new Uint8Array(bits)) === ADMIN_HASH; }).catch(function () { return false; });
+}
+document.body.insertAdjacentHTML('beforeend',
+'<div class="vx-overlay" id="vx-adm"><div class="vx-box vx-form" style="width:min(540px,94vw)"><h3>Vox admin</h3>' +
+'<div id="vx-adm-lock"><p>Enter the admin PIN.</p><input type="password" id="vx-adm-pin" autocomplete="off" inputmode="numeric" spellcheck="false"><div class="vx-foot"><span id="vx-adm-msg"></span><button class="vx-btn2" id="vx-adm-x1" type="button">Close</button><button class="vx-btn2 main" id="vx-adm-go" type="button">Unlock</button></div></div>' +
+'<div id="vx-adm-main" style="display:none"><p>A banned name cannot use this client, and the browser that tried is marked so a new name does not help. Add or remove names, release a Ban ID (the banned player sees it on their screen), then copy or download the list and save it as <b>banned.json</b> in your GitHub repo and commit it. Until then a change only applies on this computer.</p>' +
+'<div class="vx-up"><input type="text" id="vx-adm-name" maxlength="16" placeholder="Username to ban" autocomplete="off" spellcheck="false"><button class="vx-btn2 main" id="vx-adm-add" type="button">Ban</button></div>' +
+'<div class="vx-up"><input type="text" id="vx-adm-rid" maxlength="16" placeholder="Ban ID to release" autocomplete="off" spellcheck="false"><button class="vx-btn2" id="vx-adm-rel" type="button">Release</button></div>' +
+'<div id="vx-adm-list"></div><label>banned.json</label><textarea id="vx-adm-json" readonly rows="6"></textarea>' +
+'<div class="vx-foot"><span id="vx-adm-msg2"></span><button class="vx-btn2" id="vx-adm-copy" type="button">Copy</button><button class="vx-btn2" id="vx-adm-dl" type="button">Download</button><button class="vx-btn2" id="vx-adm-x2" type="button">Lock and close</button></div></div></div></div>');
+var adm = $('vx-adm'), fails = 0, lockUntil = 0;
+['mousedown', 'mouseup', 'click', 'wheel', 'contextmenu', 'pointerdown', 'pointerup', 'keydown', 'keyup', 'keypress'].forEach(function (t) { adm.addEventListener(t, function (e) { e.stopPropagation(); }); });
+function admJson() { return JSON.stringify({ banned: allBans(), unbanned: allUnban() }, null, 2); }
+function admRow(label, tag, fn) {
+  var row = document.createElement('div'); row.className = 'vx-adm-row'; row.textContent = (tag ? tag + '  ' : '') + label;
+  var x = document.createElement('button'); x.type = 'button'; x.textContent = tag ? 'Remove' : 'Unban'; x.onclick = fn; row.appendChild(x); return row;
+}
+function admRender() {
+  var l = $('vx-adm-list'); l.innerHTML = '';
+  allBans().forEach(function (n) { l.appendChild(admRow(n, '', function () { admRemove(n); })); });
+  allUnban().forEach(function (n) { l.appendChild(admRow(n, 'Released ID', function () { admRemoveU(n); })); });
+  if (!l.firstChild) l.textContent = 'Nobody is banned.';
+  $('vx-adm-json').value = admJson();
+}
+function dropFrom(key, n) { var k = n.toLowerCase(); lset(key, JSON.stringify(jl(key).filter(function (x) { return String(x).toLowerCase() !== k; }))); }
+function admRemove(n) { var k = n.toLowerCase(); fileBans = fileBans.filter(function (x) { return x.toLowerCase() !== k; }); dropFrom(LB, n); admRender(); }
+function admRemoveU(n) { var k = n.toLowerCase(); fileUnban = fileUnban.filter(function (x) { return x.toLowerCase() !== k; }); dropFrom(LU, n); admRender(); }
+function admClose() { adm.classList.remove('show'); $('vx-adm-pin').value = ''; $('vx-adm-lock').style.display = ''; $('vx-adm-main').style.display = 'none'; $('vx-adm-msg').textContent = ''; }
+window.__vxAdmin = function () {
+  try { document.exitPointerLock(); } catch (e) {}
+  admClose(); adm.classList.add('show'); setTimeout(function () { $('vx-adm-pin').focus(); }, 50);
+};
+function tryPin() {
+  if (Date.now() < lockUntil) { $('vx-adm-msg').textContent = 'Too many tries. Wait a minute.'; return; }
+  var pin = $('vx-adm-pin').value; $('vx-adm-msg').textContent = 'Checking...';
+  checkPin(pin).then(function (ok) {
+    $('vx-adm-pin').value = '';
+    if (ok) { fails = 0; $('vx-adm-lock').style.display = 'none'; $('vx-adm-main').style.display = ''; admRender(); }
+    else { fails++; $('vx-adm-msg').textContent = 'Wrong PIN'; if (fails >= 5) { lockUntil = Date.now() + 60000; fails = 0; } }
+  });
+}
+$('vx-adm-go').onclick = tryPin;
+$('vx-adm-pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryPin(); });
+$('vx-adm-x1').onclick = admClose; $('vx-adm-x2').onclick = admClose;
+$('vx-adm-add').onclick = function () {
+  var n = $('vx-adm-name').value.trim();
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(n)) { $('vx-adm-msg2').textContent = 'Use 3 to 16 letters, numbers or _'; return; }
+  if (!isBanned(n)) { var l = jl(LB); l.push(n); lset(LB, JSON.stringify(l)); }
+  $('vx-adm-name').value = ''; $('vx-adm-msg2').textContent = ''; admRender(); checkBan();
+};
+$('vx-adm-rel').onclick = function () {
+  var n = $('vx-adm-rid').value.trim().toUpperCase();
+  if (!/^[A-F0-9]{4,16}$/.test(n)) { $('vx-adm-msg2').textContent = 'A Ban ID is letters A-F and digits'; return; }
+  var l = jl(LU); if (l.indexOf(n) < 0) { l.push(n); lset(LU, JSON.stringify(l)); }
+  $('vx-adm-rid').value = ''; $('vx-adm-msg2').textContent = ''; admRender();
+};
+$('vx-adm-copy').onclick = function () { var t = $('vx-adm-json'); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } $('vx-adm-msg2').textContent = 'Copied'; };
+$('vx-adm-dl').onclick = function () { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([admJson()], { type: 'application/json' })); a.download = 'banned.json'; a.click(); };
+loadBans(); setInterval(loadBans, 300000);
+window.addEventListener('vx-name', checkBan);
 
 render(); setInterval(snapshot, 15000); window.addEventListener('pagehide', snapshot); snapshot();
 } catch (e) { try { console.warn('Vox Client profile/background addon failed', e); } catch (x) {} }
