@@ -1,4 +1,4 @@
-# Vox Client 2
+# Vox Client 
 
 Made by poke (credits to Claude). A fork of the official Eaglercraft 26.2 (by o_xer) with a mods menu and a faster start.
 "The only client you ever need."
