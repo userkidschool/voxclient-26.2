@@ -942,21 +942,25 @@ $('vx-bgapply').onclick = function () { if (chosen === bgId) { $('vx-bgbox').cla
 
 
 /* ---------- bans and /voxadmin ----------
-   Two kinds of ban, both read from banned.json (next to index.html):
-     "banned":   usernames that may not use this client
-     "unbanned": ban IDs that have been released
-   When a banned username is seen, this browser is marked with a ban ID in four places (cookie, localStorage,
+   Everything is read from banned.json (next to index.html):
+     "banned":          usernames nobody may use. Trying to create a world or join a server with one shows
+                        "This account is banned from Vox Client" and is blocked.
+     "banned_browsers": names from the list above that ALSO get the browser that used them blocked completely
+     "unbanned":        ban IDs that have been released
+   When a name from "banned_browsers" is seen, this browser is marked with a ban ID in four places (cookie, localStorage,
    IndexedDB, Cache Storage). Every load checks all four, so changing the username does not help. Clearing all site
    data, a private window, another browser or a copy of the site hosted elsewhere gets around it: this runs in the page.
    The admin PIN is never stored: only a salted, slow (PBKDF2) hash of it is. */
 var ADMIN_SALT = 'f7f2b8ca605e59da89cc5907ec212e27';
 var ADMIN_ITER = 600000;
 var ADMIN_HASH = '4abbf1b0ea0d0e2f759e5f834b33742983c53ea44b075330b3572de5eb8f28b1';
-var LB = 'vx-localbans', LU = 'vx-localunban', BF = 'vx-banned';
-var fileBans = [], fileUnban = [], banLoaded = false, banShown = false, flagId = null;
+var LB = 'vx-localbans', LU = 'vx-localunban', LBB = 'vx-localbb', BF = 'vx-banned';
+var fileBans = [], fileUnban = [], fileBB = [], banLoaded = false, banShown = false, flagId = null;
 function jl(k) { try { var v = JSON.parse(lget(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function uniq(list) { var m = {}, out = []; list.forEach(function (n) { var k = String(n).toLowerCase(); if (k && !m[k]) { m[k] = 1; out.push(String(n)); } }); return out; }
 function allBans() { return uniq(fileBans.concat(jl(LB))); }
+function allBB() { return uniq(fileBB.concat(jl(LBB))); }
+function isBrowserBan(name) { if (!name) return false; var k = String(name).toLowerCase(); return allBB().some(function (n) { return n.toLowerCase() === k; }); }
 function allUnban() { return uniq(fileUnban.concat(jl(LU))); }
 function isBanned(name) { if (!name) return false; var k = String(name).toLowerCase(); return allBans().some(function (n) { return n.toLowerCase() === k; }); }
 /* the ban mark: cookie + localStorage + IndexedDB + Cache Storage */
@@ -1026,12 +1030,12 @@ function checkBan() {
   if (flagId && allUnban().some(function (u) { return u.toUpperCase() === flagId.toUpperCase(); })) { clearFlag(); flagId = null; location.reload(); return; }
   var n = cur().name;
   if (flagId) { writeFlag(flagId); showBan(null, flagId); }
-  else if (isBanned(n)) applyBan(n);
+  else if (isBrowserBan(n)) applyBan(n);
 }
 function loadBans() {
   try {
     fetch('banned.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) {
-      fileBans = Array.isArray(j.banned) ? j.banned.map(String) : []; fileUnban = Array.isArray(j.unbanned) ? j.unbanned.map(String) : [];
+      fileBans = Array.isArray(j.banned) ? j.banned.map(String) : []; fileUnban = Array.isArray(j.unbanned) ? j.unbanned.map(String) : []; fileBB = Array.isArray(j.banned_browsers) ? j.banned_browsers.map(String) : [];
       banLoaded = true; checkBan();
     }).catch(function () { banLoaded = true; checkBan(); });   // if the list cannot be read the client keeps working
   } catch (e) { banLoaded = true; }
@@ -1053,27 +1057,28 @@ function checkPin(pin) {
 document.body.insertAdjacentHTML('beforeend',
 '<div class="vx-overlay" id="vx-adm"><div class="vx-box vx-form" style="width:min(540px,94vw)"><h3>Vox admin</h3>' +
 '<div id="vx-adm-lock"><p>Enter the admin PIN.</p><input type="password" id="vx-adm-pin" autocomplete="off" inputmode="numeric" spellcheck="false"><div class="vx-foot"><span id="vx-adm-msg"></span><button class="vx-btn2" id="vx-adm-x1" type="button">Close</button><button class="vx-btn2 main" id="vx-adm-go" type="button">Unlock</button></div></div>' +
-'<div id="vx-adm-main" style="display:none"><p>A banned name cannot use this client, and the browser that tried is marked so a new name does not help. Add or remove names, release a Ban ID (the banned player sees it on their screen), then copy or download the list and save it as <b>banned.json</b> in your GitHub repo and commit it. Until then a change only applies on this computer.</p>' +
+'<div id="vx-adm-main" style="display:none"><p>A banned name cannot be used by anyone: creating a world or joining a server with it shows "This account is banned from Vox Client". Tick the box to also block the browser. Add or remove names, release a Ban ID (the banned player sees it on their screen), then copy or download the list and save it as <b>banned.json</b> in your GitHub repo and commit it. Until then a change only applies on this computer.</p>' +
 '<div class="vx-up"><input type="text" id="vx-adm-name" maxlength="16" placeholder="Username to ban" autocomplete="off" spellcheck="false"><button class="vx-btn2 main" id="vx-adm-add" type="button">Ban</button></div>' +
+'<label class="vx-chk"><input type="checkbox" id="vx-adm-br"> Also block the browser that uses this name (full block, even with a new name)</label>' +
 '<div class="vx-up"><input type="text" id="vx-adm-rid" maxlength="16" placeholder="Ban ID to release" autocomplete="off" spellcheck="false"><button class="vx-btn2" id="vx-adm-rel" type="button">Release</button></div>' +
 '<div id="vx-adm-list"></div><label>banned.json</label><textarea id="vx-adm-json" readonly rows="6"></textarea>' +
 '<div class="vx-foot"><span id="vx-adm-msg2"></span><button class="vx-btn2" id="vx-adm-copy" type="button">Copy</button><button class="vx-btn2" id="vx-adm-dl" type="button">Download</button><button class="vx-btn2" id="vx-adm-x2" type="button">Lock and close</button></div></div></div></div>');
 var adm = $('vx-adm'), fails = 0, lockUntil = 0;
 ['mousedown', 'mouseup', 'click', 'wheel', 'contextmenu', 'pointerdown', 'pointerup', 'keydown', 'keyup', 'keypress'].forEach(function (t) { adm.addEventListener(t, function (e) { e.stopPropagation(); }); });
-function admJson() { return JSON.stringify({ banned: allBans(), unbanned: allUnban() }, null, 2); }
+function admJson() { return JSON.stringify({ banned: allBans(), banned_browsers: allBB(), unbanned: allUnban() }, null, 2); }
 function admRow(label, tag, fn) {
   var row = document.createElement('div'); row.className = 'vx-adm-row'; row.textContent = (tag ? tag + '  ' : '') + label;
   var x = document.createElement('button'); x.type = 'button'; x.textContent = tag ? 'Remove' : 'Unban'; x.onclick = fn; row.appendChild(x); return row;
 }
 function admRender() {
   var l = $('vx-adm-list'); l.innerHTML = '';
-  allBans().forEach(function (n) { l.appendChild(admRow(n, '', function () { admRemove(n); })); });
+  allBans().forEach(function (n) { l.appendChild(admRow(n + (isBrowserBan(n) ? '   (+ browser)' : ''), '', function () { admRemove(n); })); });
   allUnban().forEach(function (n) { l.appendChild(admRow(n, 'Released ID', function () { admRemoveU(n); })); });
   if (!l.firstChild) l.textContent = 'Nobody is banned.';
   $('vx-adm-json').value = admJson();
 }
 function dropFrom(key, n) { var k = n.toLowerCase(); lset(key, JSON.stringify(jl(key).filter(function (x) { return String(x).toLowerCase() !== k; }))); }
-function admRemove(n) { var k = n.toLowerCase(); fileBans = fileBans.filter(function (x) { return x.toLowerCase() !== k; }); dropFrom(LB, n); admRender(); }
+function admRemove(n) { var k = n.toLowerCase(); fileBans = fileBans.filter(function (x) { return x.toLowerCase() !== k; }); fileBB = fileBB.filter(function (x) { return x.toLowerCase() !== k; }); dropFrom(LB, n); dropFrom(LBB, n); admRender(); }
 function admRemoveU(n) { var k = n.toLowerCase(); fileUnban = fileUnban.filter(function (x) { return x.toLowerCase() !== k; }); dropFrom(LU, n); admRender(); }
 function admClose() { adm.classList.remove('show'); $('vx-adm-pin').value = ''; $('vx-adm-lock').style.display = ''; $('vx-adm-main').style.display = 'none'; $('vx-adm-msg').textContent = ''; }
 window.__vxAdmin = function () {
@@ -1096,6 +1101,7 @@ $('vx-adm-add').onclick = function () {
   var n = $('vx-adm-name').value.trim();
   if (!/^[A-Za-z0-9_]{3,16}$/.test(n)) { $('vx-adm-msg2').textContent = 'Use 3 to 16 letters, numbers or _'; return; }
   if (!isBanned(n)) { var l = jl(LB); l.push(n); lset(LB, JSON.stringify(l)); }
+  if ($('vx-adm-br').checked && !isBrowserBan(n)) { var lb = jl(LBB); lb.push(n); lset(LBB, JSON.stringify(lb)); }
   $('vx-adm-name').value = ''; $('vx-adm-msg2').textContent = ''; admRender(); checkBan();
 };
 $('vx-adm-rel').onclick = function () {
@@ -1106,9 +1112,53 @@ $('vx-adm-rel').onclick = function () {
 };
 $('vx-adm-copy').onclick = function () { var t = $('vx-adm-json'); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } $('vx-adm-msg2').textContent = 'Copied'; };
 $('vx-adm-dl').onclick = function () { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([admJson()], { type: 'application/json' })); a.download = 'banned.json'; a.click(); };
+
+/* ---------- banned username: block creating a world / joining a server ---------- */
+var nameBanned = false;
+function nameBlocked() { return banLoaded && isBanned(cur().name); }
+function showNameBan() {
+  var n = cur().name, d = document.getElementById('vx-nameban');
+  if (!d) {
+    d = document.createElement('div'); d.id = 'vx-nameban';
+    d.innerHTML = '<div><h1>This account is banned from Vox Client</h1><p></p><small>Change your username in Edit Profile to keep playing with a different account.</small><br><button type="button">OK</button></div>';
+    d.querySelector('button').onclick = function () { d.style.display = 'none'; };
+    ['mousedown', 'mouseup', 'click', 'keydown', 'keyup', 'pointerdown'].forEach(function (t) { d.addEventListener(t, function (e) { e.stopPropagation(); }); });
+    document.body.appendChild(d);
+  }
+  d.querySelector('p').textContent = 'Username: ' + n;
+  d.style.display = 'flex';
+  try { document.exitPointerLock(); } catch (e) {}
+}
+(function () {
+  var WS0 = window.WebSocket;
+  if (WS0) {
+    var WS = function (u, p) {
+      if (nameBlocked()) { showNameBan(); return new WS0('ws://127.0.0.1:9/vox-banned'); }   // fails at once, the game shows its own "connection failed"
+      return p === undefined ? new WS0(u) : new WS0(u, p);
+    };
+    WS.prototype = WS0.prototype; ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(function (k) { WS[k] = WS0[k]; });
+    window.WebSocket = WS;
+  }
+  var W0 = window.Worker;
+  if (W0) {
+    var W = function (u, o) {
+      var us = String(u);
+      if (nameBlocked() && (us === String(window.__eaglerWasmServerWorkerBootstrapURL || '\0') || us === String(window.__eaglerInlineWorkerBlobURL || '\0'))) {
+        showNameBan();
+        return new W0(URL.createObjectURL(new Blob(['throw new Error("vox-banned")'], { type: 'text/javascript' })));   // the game sees the world fail to start
+      }
+      return o === undefined ? new W0(u) : new W0(u, o);
+    };
+    W.prototype = W0.prototype; window.Worker = W;
+  }
+  /* notice a changed username right away (the game saves its profile to localStorage) */
+  var si = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k) { var r = si.apply(this, arguments); if (k === PKEY) setTimeout(snapshot, 0); return r; };
+})();
+
 loadBans(); setInterval(loadBans, 300000);
 window.addEventListener('vx-name', checkBan);
 
-render(); setInterval(snapshot, 15000); window.addEventListener('pagehide', snapshot); snapshot();
+render(); setInterval(snapshot, 3000); window.addEventListener('pagehide', snapshot); snapshot();
 } catch (e) { try { console.warn('Vox Client profile/background addon failed', e); } catch (x) {} }
 })();

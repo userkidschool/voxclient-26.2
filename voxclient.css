@@ -191,3 +191,9 @@ body.vx-glass #vx-back{background:rgba(2,6,14,.35)}
 .vx-adm-row{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;margin-bottom:4px;border-radius:8px;background:rgba(255,255,255,.07)}
 .vx-adm-row button{background:transparent;border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:6px;padding:3px 9px;cursor:pointer}
 #vx-adm-json{width:100%;box-sizing:border-box;background:rgba(0,0,0,.35);color:#cfe;border:1px solid rgba(255,255,255,.15);border-radius:8px;font:12px Consolas,monospace;padding:8px}
+
+#vx-nameban{position:fixed;inset:0;z-index:2147483646;background:rgba(5,8,14,.82);display:none;align-items:center;justify-content:center;text-align:center;font-family:"Segoe UI",system-ui,sans-serif;color:#fff}
+#vx-nameban>div{padding:28px 34px;border-radius:16px;background:rgba(20,26,38,.92);border:1px solid rgba(255,255,255,.22);max-width:min(520px,92vw)}
+#vx-nameban h1{font-size:24px;margin:0 0 10px;color:#ff8f8f}#vx-nameban p{font-size:17px;margin:0 0 10px}#vx-nameban small{color:#93a0b5}
+#vx-nameban button{margin-top:16px;padding:8px 26px;border-radius:9px;border:0;background:var(--vx-acc,#7fe3ff);color:#04202d;font:700 14px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+.vx-chk{display:flex;gap:8px;align-items:center;font-size:12.5px;color:#cfd8e6;margin:2px 0 8px}

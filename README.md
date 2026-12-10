@@ -26,12 +26,16 @@ Made by poke (credits to Claude). A fork of the official Eaglercraft 26.2 (by o_
 - Your own backgrounds are built once in your browser and stay on your computer (up to 6).
 
 ## Bans and /voxadmin
-- `banned.json` has two lists: `"banned"` (usernames) and `"unbanned"` (released Ban IDs). The client reads it when it loads and whenever the username changes.
-- When a banned username shows up, that **browser is marked** with a Ban ID in four places (cookie, localStorage, IndexedDB, Cache Storage). Every later load checks all four, so changing the username does not help, and deleting only some of them does not help either. The player sees their Ban ID on the ban screen.
-- To release someone, add their Ban ID to `"unbanned"` in `banned.json`. Their client clears the mark on the next load.
-- In game, type `/voxadmin` in chat and press Enter. Enter the admin PIN, then add or remove names or release Ban IDs. Press Copy or Download, put the result in `banned.json` in this repo and commit it. Until you commit, a change only applies on the computer you used.
-- The PIN is not stored anywhere, only a salted slow hash of it (`ADMIN_HASH` in `voxclient.js`). To change the PIN run `python tools/make_admin_hash.py` and paste the three lines it prints.
-- Honest limits: this runs inside the web page. Clearing all site data, a private window, a different browser, or a copy of the site hosted somewhere else with the check removed all get around it. A four-digit PIN can also be guessed by anyone who downloads the script, so use a longer passphrase if you want the panel to stay private. For bans that hold, ban on the Eaglercraft server itself.
+`banned.json` (next to `index.html`) has three lists:
+- `"banned"` - usernames nobody may use. If anyone, on any computer, tries to create a singleplayer world or join a server with one of these names, Vox Client shows **"This account is banned from Vox Client"** and the world or connection is blocked. They can change their username in Edit Profile and play as someone else.
+- `"banned_browsers"` - names from the list above that **also** block the browser that used them. That browser is marked with a Ban ID (cookie, localStorage, IndexedDB and Cache Storage), so a new username does not help there, and the whole client is blocked on it. The player sees their Ban ID.
+- `"unbanned"` - Ban IDs that have been released. Add a player's Ban ID here and their browser is freed on the next load.
+
+In game, type `/voxadmin` in chat and press Enter, then enter the admin PIN. Add a name (tick the box to also block the browser), unban names, release Ban IDs, then press Copy or Download, put the result in `banned.json` in this repo and commit it. Until you commit, a change only applies on the computer you used.
+
+The PIN is not stored anywhere, only a salted slow hash of it (`ADMIN_HASH` in `voxclient.js`). To change the PIN run `python tools/make_admin_hash.py` and paste the three lines it prints.
+
+Honest limits: all of this runs inside the web page. Clearing all site data, a private window, a different browser, or a copy of the site hosted somewhere else with the checks removed gets around it. A four-digit PIN can be guessed by anyone who downloads the script, so use a longer passphrase if you want the panel to stay private. For bans that hold, ban on the Eaglercraft server itself.
 
 ## Hosting
 Needs a web server (GitHub Pages works). Opening `index.html` by double click will not work.
